@@ -6,8 +6,8 @@
 const CFG = window.CONFIG || null;
 const HAS = new Set((CFG && CFG.assets) || []);
 const VQ = CFG ? '?v=' + CFG.build : '';
-const banImg = (m, sm) => HAS.has(`ban-${m.id}.webp`) ? `background-image:url(ban-${m.id}${sm && HAS.has(`ban-${m.id}-sm.webp`) ? '-sm' : ''}.webp${VQ});background-position:center` : `background-image:url(${m.photo}${sm ? '-sm' : ''}.webp${VQ});background-position:${m.pos}`;
-let DATA = null, USER = null, SESSION_EXP = null;
+const banImg = (m, sm) => { const f = m.ban || 'platform'; const sfx = sm && HAS.has(f + '-sm.webp') ? '-sm' : ''; return `background-image:url(${f}${sfx}.webp${VQ});background-position:${m.pos || 'center'}`; };
+let DATA = null, USER = null, SESSION_EXP = null, DEK = null;
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -101,7 +101,7 @@ async function gate() {
   if (!CFG) { $('#gateForm').innerHTML = '<div class="gate-msg"><h2>Сайт не собран</h2><p>Нет config.js. Соберите сайт скриптом <b>build_secure.py</b> и публикуйте папку <b>dist</b>.</p></div>'; return; }
   const saved = await IDB.get('sess');
   if (saved && saved.exp > Date.now() && saved.build === CFG.build) {
-    try { DATA = await openData(saved.dek); USER = saved.prof; SESSION_EXP = saved.exp; openApp(); return; } catch (e) { await IDB.del('sess'); }
+    try { DATA = await openData(saved.dek); DEK = saved.dek; USER = saved.prof; SESSION_EXP = saved.exp; openApp(); return; } catch (e) { await IDB.del('sess'); }
   } else if (saved) await IDB.del('sess');
   const form = $('#gateForm'), u = $('#gUser'), pw = $('#gPw'), btn = $('#gBtn'), bt = $('#gBtnT'), err = $('#gErr'), prog = $('#gProg'), steps = $('#gSteps');
   $('#gEye').addEventListener('click', e => { const s = pw.type === 'password'; pw.type = s ? 'text' : 'password'; e.currentTarget.textContent = s ? 'Скрыть' : 'Показать'; pw.focus(); });
@@ -117,7 +117,7 @@ async function gate() {
     try {
       const { dek, prof } = await signIn(u.value, pw.value);
       step('ключ получен'); await sleep(120); step('профиль расшифрован');
-      DATA = await openData(dek); await sleep(120); step('материал расшифрован');
+      DATA = await openData(dek); DEK = dek; await sleep(120); step('материал расшифрован');
       USER = prof; store.set('khz-last', u.value.trim());
       if ($('#gRem').checked) { SESSION_EXP = Date.now() + REMEMBER_H * 3600e3; await IDB.set('sess', { dek, prof, exp: SESSION_EXP, build: CFG.build }); }
       bt.textContent = 'Добро пожаловать'; form.classList.add('ok'); prog.classList.remove('on');
@@ -135,19 +135,16 @@ async function gate() {
 
 /* ---------- иконки модулей (сквиркулы в стиле iOS) ---------- */
 const ICO = {
-  start: ['#19a2df', '#0a2547', 'M3 11l9-7 9 7v8.5a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H4.5A1.5 1.5 0 0 1 3 19.5z'],
-  m01: ['#3fb6ff', '#0a64a4', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM12 11.2v1.6'],
-  m02: ['#2bc6b4', '#0b6f8a', 'M12 3.5l9 4.8-9 4.8-9-4.8zM3 12.3l9 4.8 9-4.8M3 16.4l9 4.8 9-4.8'],
-  m03: ['#5aa9ff', '#1d3d9a', 'M8 21l4-17 4 17M9.4 15h5.2M10.6 9.5h2.8M3.5 21h17M6 17.5h12'],
-  m04: ['#36c2e0', '#0a64a4', 'M12 6.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM12 6.5V21M5 13.5a7 7 0 0 0 14 0M8.5 10h7'],
-  m05: ['#8f7bff', '#3b3ab8', 'M4 20l4.2-1 11-11a2.1 2.1 0 0 0-3-3l-11 11zM14.5 6.5l3 3M4 20h7'],
-  m06: ['#ffb340', '#e0712b', 'M6 21V4.5M6 4.5h13M6 4.5l12 6M17.5 4.5v6M17.5 10.5v3.5M15.5 14h4M3 21h7'],
-  m07: ['#34d399', '#0f957a', 'M4 20V11M9.5 20V5M15 20v-6.5M20.5 20V8.5M3 20.5h18'],
-  m08: ['#ff6b81', '#c81e45', 'M12 3l8 3v6c0 5-3.5 8.2-8 9-4.5-.8-8-4-8-9V6zM12 8.2v4.6M12 15.8v.4'],
-  m09: ['#2dd4bf', '#0d6e7a', 'M10 13.5a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2M14 10.5a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2'],
-  m10: ['#7aa2c8', '#0a2547', 'M3 9.5L12 4l9 5.5M5.5 9.5v8.5M10 9.5v8.5M14 9.5v8.5M18.5 9.5v8.5M3 20.5h18'],
-  m11: ['#ff8a5c', '#d6383a', 'M4.5 6h15A1.5 1.5 0 0 1 21 7.5v12a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 19.5v-12A1.5 1.5 0 0 1 4.5 6zM3 10.5h18M8 3.5v4.5M16 3.5v4.5M7.5 15h3'],
-  m12: ['#60a5fa', '#2563eb', 'M10 6.5h10M10 12h10M10 17.5h10M3.8 6.5l1.4 1.4 2.4-2.6M3.8 12l1.4 1.4 2.4-2.6M3.8 17.5l1.4 1.4 2.4-2.6'],
+  start: ['#3fb6ff', '#0a64a4', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3.5 9h17M3.5 15h17M12 3c2.6 2.4 4 5.6 4 9s-1.4 6.6-4 9c-2.6-2.4-4-5.6-4-9s1.4-6.6 4-9z'],
+  early: ['#36c2e0', '#0a64a4', 'M12 6.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM12 6.5V21M5 13.5a7 7 0 0 0 14 0M8.5 10h7'],
+  infra: ['#5aa9ff', '#1d3d9a', 'M8 21l4-17 4 17M9.4 15h5.2M10.6 9.5h2.8M3.5 21h17M6 17.5h12'],
+  build: ['#ffb340', '#e0712b', 'M4 21V4h11l4 4M4 8.5h15M15 4v11M13 15h4v3.5h-4zM2.5 21h9'],
+  econ: ['#34d399', '#0f957a', 'M4 20V11M9.5 20V5M15 20v-6.5M20.5 20V8.5M3 20.5h18'],
+  exec: ['#8f7bff', '#3b3ab8', 'M6 21V4.5M6 4.5h13M6 4.5l12 6M17.5 4.5v6M17.5 10.5v3.5M15.5 14h4M3 21h7'],
+  logi: ['#2dd4bf', '#0d6e7a', 'M3 16.5l2.2 4h13.6l2.2-4zM5.5 16.5V11h13v5.5M9 11V6.5h6V11M12 3v3.5'],
+  gov: ['#7aa2c8', '#0a2547', 'M3 9.5L12 4l9 5.5M5.5 9.5v8.5M10 9.5v8.5M14 9.5v8.5M18.5 9.5v8.5M3 20.5h18'],
+  pmo: ['#60a5fa', '#2563eb', 'M10 6.5h10M10 12h10M10 17.5h10M3.8 6.5l1.4 1.4 2.4-2.6M3.8 12l1.4 1.4 2.4-2.6M3.8 17.5l1.4 1.4 2.4-2.6'],
+  lc: ['#ff6b81', '#c81e45', 'M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z'],
   mA: ['#a3b3c8', '#3b5170', 'M3 7.5A2 2 0 0 1 5 5.5h4.2l2 2.2H19a2 2 0 0 1 2 2v8.8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'],
 };
 const sq = (id, cls = '') => { const [a, b, d] = ICO[id] || ICO.start; return `<span class="sq ${cls}" style="--g1:${a};--g2:${b}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg></span>`; };
@@ -170,14 +167,14 @@ function shell() {
   $('#amS').textContent = SESSION_EXP ? new Date(SESSION_EXP).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'до закрытия вкладки';
   const m = DATA.meta, asof = m.asof ? m.asof.split('-').reverse().join('.') : '—';
   $('#railAsof').textContent = 'данные обновлены ' + asof;
-  $('#ftL').textContent = `Программа погружения ДКНП · данные обновлены ${asof} · ${m.count} слайдов · сборка ${CFG ? CFG.build : 'local'}`;
+  $('#ftL').textContent = `Стратегическая панорама проекта · ДКНП · данные обновлены ${asof} · ${m.count} слайдов · сборка ${CFG ? CFG.build : 'local'}`;
   const acct = $('#acct'), ab = $('#acctBtn');
   ab.addEventListener('click', e => { e.stopPropagation(); const o = acct.classList.toggle('open'); ab.setAttribute('aria-expanded', o); });
   document.addEventListener('click', e => { if (!acct.contains(e.target)) { acct.classList.remove('open'); ab.setAttribute('aria-expanded', 'false'); } });
   $('#logout').addEventListener('click', logout);
   // навигация
-  $('#nav').innerHTML = `<a href="#start" data-p="start">${sq('start')}Старт<span class="seen"></span></a><div class="rail-sep">Модули</div>` +
-    DATA.modules.map(x => `${x.id === 'mA' ? '<div class="rail-sep">Приложение</div>' : ''}<a href="#${x.id}" data-p="${x.id}">${sq(x.id)}${esc(x.s)}<span class="seen"></span></a>`).join('');
+  $('#nav').innerHTML = `<div class="rail-sep">Разделы</div>` +
+    DATA.modules.map(x => `${x.id === 'mA' ? '<div class="rail-sep">Приложение</div>' : ''}<a href="#${x.id}" data-p="${x.id}">${sq(x.id)}<span class="nv-t">${esc(x.s)}</span><span class="seen"></span></a>`).join('');
   $('#menuBtn').addEventListener('click', () => document.body.classList.toggle('nav'));
   $('#scrim').addEventListener('click', () => document.body.classList.remove('nav'));
   $('#nav').addEventListener('click', () => document.body.classList.remove('nav'));
@@ -194,12 +191,12 @@ function shell() {
 function markSeen(id) {
   const seen = new Set(store.get(seenKey(), [])); seen.add(id); store.set(seenKey(), [...seen]);
   $$('#nav a').forEach(a => a.classList.toggle('v', seen.has(a.dataset.p)));
-  const total = DATA.modules.length + 1, k = [...seen].filter(x => x === 'start' || DATA.modules.some(m => m.id === x)).length;
+  const total = DATA.modules.length, k = [...seen].filter(x => DATA.modules.some(m => m.id === x)).length;
   $('#progT').textContent = `изучено ${k} / ${total}`; $('#progB').style.width = (k / total * 100) + '%';
 }
 function route() {
   const h = decodeURIComponent(location.hash.slice(1)); const [p, s] = h.split('/');
-  const page = p === 'start' || DATA.modules.some(m => m.id === p) ? p : 'start';
+  const page = DATA.modules.some(m => m.id === p) ? p : 'start';
   const slide = s && s.startsWith('s') ? +s.slice(1) : null;
   const same = ROUTE.page === page && $('#main').children.length;
   ROUTE = { page, slide };
@@ -208,34 +205,99 @@ function route() {
   markSeen(page);
   if (slide) {
     const el = $('#s' + (slide === 159 ? 158 : slide));
+    if (el && el.classList.contains('tile')) setTimeout(() => openMore(slide), same ? 60 : 650);
     if (el) { el.classList.add('in'); $$('.reveal', el).forEach(x => x.classList.add('in')); setTimeout(() => { el.scrollIntoView({ behavior: RM ? 'auto' : 'smooth', block: 'start' }); el.classList.remove('hl'); void el.offsetWidth; el.classList.add('hl'); }, same ? 30 : 250); }
   } else if (!same) scrollTo({ top: 0 });
 }
 function render() {
   CLEAN.forEach(f => f()); CLEAN = [];
   const main = $('#main'), mods = DATA.modules;
-  if (ROUTE.page === 'start') {
-    $('#crumb').innerHTML = sq('start') + '<b>Старт · проект в 60 секундах</b>';
-    main.innerHTML = pageStart();
-  } else {
-    const i = mods.findIndex(m => m.id === ROUTE.page), m = mods[i];
-    $('#crumb').innerHTML = `${sq(m.id)}<b>${m.n} · ${esc(m.s)}</b>`;
+  main.classList.remove('pg-in'); void main.offsetWidth; main.classList.add('pg-in');
+  const i = Math.max(0, mods.findIndex(m => m.id === ROUTE.page)), m = mods[i];
+  $('#crumb').innerHTML = `${sq(m.id)}<b>${m.n} · ${esc(m.s)}</b>`;
+  if (m.id === 'start') main.innerHTML = pageStart(m);
+  else {
     const flagged = m.slides.filter(n => S(n).flag).length;
     const prev = i > 0 ? mods[i - 1] : null, next = mods[i + 1];
     main.innerHTML = `<div class="page">
-      <section class="banner reveal"><div class="ph par" style="${banImg(m)}"></div>
+      <section class="banner slim reveal"><div class="ph par" style="${banImg(m)}"></div>
         <div class="ban-num">${m.n}</div><span class="ill">фото — иллюстрация</span>
-        <div class="ban-card glass prism"><div class="eyebrow">${sq(m.id)}${m.id === 'mA' ? 'Приложение' : 'Модуль ' + m.n}<span class="chip">${m.slides.length} слайдов</span></div>
-          <h1>${esc(m.t)}</h1><p>${esc(m.d)}</p>
-          <div class="ban-meta"><span class="chip info">слайды ${pad3(m.slides[0])}–${pad3(m.slides[m.slides.length - 1])}</span>${flagged ? `<span class="chip warn">⚠ ${flagged} с оговоркой о сверке</span>` : ''}</div></div>
+        <div class="ban-card glass prism"><div class="eyebrow">${sq(m.id)}${m.id === 'mA' ? 'Приложение' : 'Раздел ' + m.n}<span class="chip">${m.slides.length} тем</span>${flagged ? `<span class="chip warn">⚠ ${flagged} на сверке</span>` : ''}</div>
+          <h1>${esc(m.t)}</h1><p>${esc(m.d)}</p></div>
       </section>
-      <div class="blocks">${layout(m.slides).map(x => block(x.s, { wide: x.wide })).join('')}</div>
-      <nav class="pager">${prev ? `<a class="pg glass reveal" href="#${prev.id}"><span class="lbl">← ${prev.n}</span><b>${esc(prev.s)}</b></a>` : '<a class="pg glass reveal" href="#start"><span class="lbl">← 00</span><b>Старт</b></a>'}
+      ${keyStrip(m)}
+      ${m.groups.filter(g => g.t[0] !== '_').map((g, gi) => groupHTML(g, gi)).join('')}
+      <nav class="pager">${prev ? `<a class="pg glass reveal" href="#${prev.id}"><span class="lbl">← ${prev.n}</span><b>${esc(prev.s)}</b></a>` : '<span></span>'}
         ${next ? `<a class="pg nx glass reveal" href="#${next.id}"><span class="lbl">${next.n} →</span><b>${esc(next.s)}</b></a>` : '<span></span>'}</nav>
     </div>`;
   }
   wireFx(main);
   $$('[data-w]', main).forEach(el => { const f = MOUNT[el.dataset.w]; if (f) try { f(el, S(+el.dataset.n)); } catch (e) { console.error(e); } });
+  if (m.id === 'start') { try { hero3D($('#h3')); } catch (e) { console.error(e); } }
+}
+
+/* ---------- стратегическая подача: главные мазки, группы, плитки, «Подробнее» ---------- */
+const VIS_TYPES = new Set(['stats', 'flow', 'timeline', 'compare', 'quote']);
+const VIS_TABLE = new Set([74, 131, 141, 144, 149]);
+const isVis = s => !!(s.w || VIS_TYPES.has(s.type) || VIS_TABLE.has(s.n));
+function shorten(t, max = 118) {
+  t = String(t).trim();
+  const c = t.search(/[.;:](\s|$)| — | – /);
+  if (c >= 26 && c <= max) return t.slice(0, c).replace(/[,\s]+$/, '');
+  if (t.length <= max) return t.replace(/\.$/, '');
+  const k = t.lastIndexOf(' ', max); return t.slice(0, k > 40 ? k : max).replace(/[,;:\s]+$/, '') + '…';
+}
+function tileLines(s) {
+  if (s.type === 'points') return s.items.slice(0, 2).map(x => shorten(x));
+  if (s.type === 'table') return s.rows.slice(0, 3).map(r => shorten(r[0] + (r[1] ? ' — ' + r[1] : ''), 90));
+  return (s.items || []).slice(0, 2).map(x => shorten(Array.isArray(x) ? x.join(' — ') : x));
+}
+function keyStrip(m) {
+  if (!m.key || !m.key.length) return '';
+  return `<section class="keys reveal"><div class="keys-h"><span class="kdot"></span><span class="lbl">Главное для руководства</span><span class="kh-r">нажмите карточку — подробности и источник</span></div>
+    <div class="keys-g">${m.key.map((k, i) => `<button type="button" class="key glass prism" data-more="${k[3]}" style="--i:${i}">
+      <span class="k-v">${numHTML(k[0])}</span><span class="k-l">${esc(k[1])}</span><span class="k-d">${esc(k[2])}</span><span class="k-s">СЛ ${pad3(k[3])}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></button>`).join('')}</div></section>`;
+}
+function tile(s, i) {
+  const ph = SIMG[s.n] && HAS.has('s' + pad3(s.n) + '-sm.webp') ? `<span class="t-ph" style="background-image:url(s${pad3(s.n)}-sm.webp${VQ})"></span>` : '';
+  const cnt = s.type === 'points' ? s.items.length : s.type === 'table' ? s.rows.length : 0;
+  return `<button type="button" class="tile glass reveal${ph ? ' has-ph' : ''}" id="s${s.n}" data-more="${s.n}" style="--i:${i % 6}">${ph}
+    <span class="t-top"><span class="sl">СЛ ${pad3(s.n)}</span>${s.flag ? '<span class="chip warn">⚠ сверка</span>' : ''}${cnt > 2 ? `<span class="t-cnt">${cnt} пунктов</span>` : ''}</span>
+    <b class="tt-h">${esc(s.t)}</b>
+    <ul class="t-l">${tileLines(s).map(l => `<li>${esc(l)}</li>`).join('')}</ul>
+    <span class="t-more">Подробнее<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></button>`;
+}
+function groupHTML(g, gi) {
+  const sl = g.slides.map(S).filter(Boolean), vis = sl.filter(isVis), tl = sl.filter(s => !isVis(s));
+  return `<section class="grp"><div class="grp-h reveal"><span class="grp-n">${String(gi + 1).padStart(2, '0')}</span><h2>${esc(g.t)}</h2><span class="grp-line"></span><span class="chip">${sl.length} ${sl.length === 1 ? 'тема' : sl.length < 5 ? 'темы' : 'тем'}</span></div>
+    ${vis.length ? `<div class="blocks">${layout(vis.map(s => s.n)).map(x => block(x.s, { wide: x.wide })).join('')}</div>` : ''}
+    ${tl.length ? `<div class="tiles">${tl.map(tile).join('')}</div>` : ''}</section>`;
+}
+/* выезжающая панель «Подробнее» */
+let MORE = { list: [], i: 0 };
+function moreList() { const m = DATA.modules.find(x => x.id === ROUTE.page); return m ? m.slides.filter(n => n !== 159) : []; }
+function openMore(n) {
+  n = +n; if (n === 159) n = 158;
+  const s = S(n); if (!s) return;
+  MORE.list = moreList(); MORE.i = MORE.list.indexOf(n);
+  const d = $('#drw'), m = DATA.modules.find(x => x.id === MOD_OF[n]);
+  const g = m && m.groups.find(gr => gr.slides.includes(n));
+  $('#drwSl').innerHTML = `${m ? sq(m.id) : ''}<span>${m ? esc(m.n + ' · ' + m.s) : ''}${g && g.t[0] !== '_' ? ' · ' + esc(g.t) : ''}</span><b>СЛ ${pad3(n)}</b>`;
+  const extra = n === 158 ? body(S(159)) : '';
+  $('#drwB').innerHTML = `<h2>${esc(n === 158 ? 'Глоссарий: 30 терминов и сокращений' : s.t)}</h2>${s.flag ? '<div class="chip warn" style="margin-bottom:12px">⚠ в материале есть оговорка: цифры и даты требуют сверки с первичным документом</div>' : ''}
+    ${figHTML(n)}${n === 41 ? '<p class="drw-sub">Портфель ранних подпроектов — из чего состоит график:</p>' : ''}${body(s)}${extra}${notesHTML(s.notes, s.flag)}`;
+  $('#drwP').disabled = MORE.i <= 0; $('#drwN').disabled = MORE.i < 0 || MORE.i >= MORE.list.length - 1;
+  $('#drwB').scrollTop = 0; d.classList.add('on'); document.body.classList.add('drw-open');
+  $$('[data-cu]', d).forEach(countUp);
+}
+function closeMore() { $('#drw').classList.remove('on'); document.body.classList.remove('drw-open'); }
+function initMore() {
+  document.addEventListener('click', e => { const b = e.target.closest('[data-more]'); if (b && !e.target.closest('#drw')) { e.preventDefault(); openMore(b.dataset.more); } });
+  $('#drwX').addEventListener('click', closeMore); $('#drw').addEventListener('click', e => { if (e.target.id === 'drw') closeMore(); });
+  $('#drwP').addEventListener('click', () => { if (MORE.i > 0) openMore(MORE.list[MORE.i - 1]); });
+  $('#drwN').addEventListener('click', () => { if (MORE.i < MORE.list.length - 1) openMore(MORE.list[MORE.i + 1]); });
+  addEventListener('keydown', e => { if (!$('#drw').classList.contains('on')) return; if (e.key === 'Escape') closeMore(); if (e.key === 'ArrowRight') $('#drwN').click(); if (e.key === 'ArrowLeft') $('#drwP').click(); });
+  addEventListener('hashchange', closeMore);
 }
 
 /* ---------- эффекты ---------- */
@@ -338,48 +400,194 @@ function block(s, opts = {}) {
   const len = JSON.stringify(s).length;
   const wide = opts.wide ?? natWide(s);
   const cls = { quote: 'glass ice prism', compare: 'glass hi' }[s.type] || (s.w ? 'glass hi tick' : 'glass');
-  const title = s.n === 158 ? 'Глоссарий: 30 терминов и сокращений' : s.t;
+  const title = s.n === 158 ? 'Глоссарий: 30 терминов и сокращений' : s.n === 41 ? 'Ранние работы: кто, что, когда и как' : s.t;
   let inner = s.w && W[s.w] ? W[s.w](s) : body(s) + notesHTML(s.notes, s.flag);
   if (s.n === 44) inner = `<div class="duo"><div>${body(s)}</div>${dredgeSVG()}</div>${notesHTML(s.notes, s.flag)}`;
   else inner = figHTML(s.n) + inner;
   return `<section class="blk ${cls} spot reveal${wide ? ' w2' : ''}" id="s${s.n}" ${s.w && MOUNT[s.w] ? `data-w="${s.w}" data-n="${s.n}"` : ''}>
-    <div class="b-h"><span class="sl">СЛ ${pad3(s.n)}</span><h3>${esc(title)}</h3>${s.flag ? '<span class="chip warn flag" title="В тексте слайда есть оговорка: цифры/даты требуют сверки с первичным документом">⚠ сверка</span>' : ''}</div>
+    <div class="b-h"><span class="sl">СЛ ${pad3(s.n)}</span><h3>${esc(title)}</h3>${s.flag ? '<span class="chip warn flag" title="В тексте слайда есть оговорка: цифры/даты требуют сверки с первичным документом">⚠ сверка</span>' : ''}<button type="button" class="b-more" data-more="${s.n}">Подробнее<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
     ${inner}</section>`;
 }
 
-/* ---------- стартовая страница ---------- */
-function pageStart() {
-  const s6 = S(6), s2 = S(2);
-  const mods = DATA.modules;
+/* ---------- главная: панорама проекта ---------- */
+const STATUS = [
+  { d: '27.02.2023', t: 'Контракт недропользования', s: 'done', n: 11 },
+  { d: '10.10.2024', t: 'Контракт FEED', s: 'done', n: 11 },
+  { d: '22.10.2025', t: 'Санкции OFAC против ЛУКОЙЛа', s: 'risk', n: 96 },
+  { d: 'Дек. 2025', t: 'FEED 99,9% · ПДПР · КТЭО', s: 'done', n: 63 },
+  { d: '28.07.2026', t: 'CNOOC — предпочтительный партнёр', s: 'done', n: 114 },
+  { d: 'Нояб. 2026', t: 'OFAC рассматривает выход ЛУКОЙЛа', s: 'now', n: 96 },
+  { d: 'III кв. 2027', t: 'FID — цель', s: 'plan', n: 128 },
+  { d: 'IV кв. 2031', t: 'Первая нефть — ориентир', s: 'plan', n: 140 },
+];
+function statusRail() {
+  const k = STATUS.findIndex(x => x.s === 'now');
+  return `<section class="srail glass reveal"><div class="sr-h"><span class="lbl">Где проект сейчас</span><span class="sr-legend"><i class="done"></i>сделано<i class="risk"></i>риск<i class="now"></i>сейчас<i class="plan"></i>цель</span></div>
+    <div class="sr-track" style="--p:${(k / (STATUS.length - 1) * 100).toFixed(1)}%"><span class="sr-line"></span><span class="sr-fill"></span>
+    ${STATUS.map((x, i) => `<button type="button" class="sr-n ${x.s}" data-more="${x.n}" style="--x:${(i / (STATUS.length - 1) * 100).toFixed(2)}%;--i:${i}"><span class="dot"></span><span class="sr-d">${esc(x.d)}</span><span class="sr-t">${esc(x.t)}</span></button>`).join('')}</div></section>`;
+}
+function pageStart(m) {
+  const s6 = S(6), mods = DATA.modules.filter(x => x.id !== 'start');
   const seen = new Set(store.get(seenKey(), []));
-  const desc = {}; (S(4).rows || []).forEach(r => { desc[r[0]] = r[2]; });
   return `<div class="page">
-    <section class="hero reveal in"><div class="ph"></div>
-      <div class="hero-txt">
-        <div class="eyebrow">Программа погружения · данные обновлены ${DATA.meta.asof.split('-').reverse().join('.')}</div>
+    <section class="hero3d reveal in" id="h3">
+      <div class="h3-fb"></div><canvas class="h3c"></canvas><div class="h3-lab"></div>
+      <div class="h3-txt glass prism">
+        <div class="eyebrow">Стратегическая панорама · данные обновлены ${DATA.meta.asof.split('-').reverse().join('.')}</div>
         <h1>Каламкас-море<span>– Хазар</span></h1>
-        <p>${esc(s6.notes[0])} ${esc(s6.notes[1])}</p>
-        <div class="hero-status"><span class="chip glassy" style="color:var(--brand)"><span class="pulse"></span>${esc(s2.items[3][0])} · ${esc(s2.items[3][1])}</span><span class="chip glassy">3 участка недр</span><span class="chip glassy">12 модулей · ${DATA.meta.count} слайдов</span></div>
-        <div class="hero-kpi">${s6.items.map(([v, l]) => `<div class="hk glass prism"><b>${numHTML(v)}</b><span>${esc(l)}</span></div>`).join('')}</div>
+        <p>${esc(s6.notes[0])} КМГ и ЛУКОЙЛ — по 50% в операторе ККО.</p>
+        <div class="h3-btns"><button type="button" class="btn-3d" id="open3d"><span class="b3-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 2.8l8 4.6v9.2l-8 4.6-8-4.6V7.4z"/><path d="M4 7.4l8 4.6 8-4.6M12 12v9.2"/></svg></span>Открыть 3D-модель<small>CPF и морская часть</small></button>
+          <a class="btn-g" href="#start/s16">Карта проекта ↓</a></div>
       </div>
-      <div class="hero-side">
-        <div class="float glass" style="right:8%;top:9%;--dl:0s"><span class="lbl">FEED</span><b>99,9% факт</b>не равно FID</div>
-        <div class="float glass" style="right:26%;top:30%;--dl:1.4s"><span class="lbl">OFAC</span><b>на рассмотрении</b>разрешение не подтверждено</div>
-        <div class="float glass" style="right:6%;top:52%;--dl:.7s"><span class="lbl">CNOOC</span><b>HoA подписан</b>сделки не завершены</div>
-        <div class="float glass" style="right:30%;bottom:9%;--dl:2s"><span class="lbl">Цель FID</span><b>III кв. 2027</b>условная</div>
-      </div>
+      <span class="h3-note">3D-схема · не в масштабе</span>
+      <div class="hero-kpi">${m.key.map(([v, l, d, n], i) => `<button type="button" class="hk glass prism" data-more="${n}" style="--i:${i}"><b>${numHTML(v)}</b><span class="hk-l">${esc(l)}</span><span>${esc(d)}</span></button>`).join('')}</div>
     </section>
-    <div class="blocks">
-      ${block(S(7))}
-      ${block(S(10))}
-      ${block(S(139))}
-      ${block(S(140))}
-      <section class="blk glass w2 reveal"><div class="b-h"><span class="sl">СЛ 004</span><h3>12 модулей + приложение</h3><span class="chip">изучено ${[...seen].filter(x => x !== 'start').length}</span></div>
-        <div class="mods">${mods.map((m, i) => `<a class="mod reveal" style="--d:${i * 40}ms;--k:${i}" href="#${m.id}"><div class="ph" style="${banImg(m, 1)}"></div>${sq(m.id, 'mico')}${seen.has(m.id) ? '<span class="chip good v">✓ изучено</span>' : ''}<div class="mod-c glass"><span class="no">${m.id === 'mA' ? 'ПРИЛОЖЕНИЕ' : 'МОДУЛЬ ' + m.n}</span><b>${esc(m.s)}</b><span class="clamp">${esc(desc[m.n] || m.d)}</span></div></a>`).join('')}</div></section>
-      ${block(S(168))}
-      ${block(S(3))}
-      ${block(S(2), { wide: true })}
-    </div></div>`;
+    ${statusRail()}
+    <div class="blocks">${block(S(7), { wide: true })}</div>
+    ${m.groups.filter(g => g.t[0] !== '_').map((g, gi) => groupHTML(g, gi)).join('')}
+    <section class="grp"><div class="grp-h reveal"><span class="grp-n">→</span><h2>Разделы проекта</h2><span class="grp-line"></span><span class="chip">изучено ${[...seen].filter(x => mods.some(mm => mm.id === x)).length} из ${mods.length}</span></div>
+      <div class="mods">${mods.map((x, i) => `<a class="mod reveal" style="--d:${i * 40}ms;--k:${i}" href="#${x.id}"><div class="ph" style="${banImg(x, 1)}"></div>${sq(x.id, 'mico')}${seen.has(x.id) ? '<span class="chip good v">✓ изучено</span>' : ''}<div class="mod-c glass"><span class="no">${x.id === 'mA' ? 'ПРИЛОЖЕНИЕ' : 'РАЗДЕЛ ' + x.n}</span><b>${esc(x.s)}</b>${x.key[0] ? `<span class="mk"><em>${esc(x.key[0][0])}</em> ${esc(x.key[0][1])}</span>` : `<span class="clamp">${esc(x.d)}</span>`}</div></a>`).join('')}</div></section>
+  </div>`;
+}
+
+/* ---------- 3D: анимированная схема на главной (three.js r128) ---------- */
+let THREE_P = null;
+function loadThree() {
+  return THREE_P ||= new Promise((res, rej) => { if (window.THREE) return res(window.THREE); const sc = document.createElement('script'); sc.src = 'lib-three.js' + VQ; sc.onload = () => res(window.THREE); sc.onerror = () => { THREE_P = null; rej(new Error('three')); }; document.head.appendChild(sc); });
+}
+async function hero3D(box) {
+  if (!box) return;
+  $('#open3d', box)?.addEventListener('click', open3D);
+  const cv = $('.h3c', box), lab = $('.h3-lab', box);
+  let T; try { T = await loadThree(); } catch (e) { box.classList.add('nogl'); return; }
+  if (!document.body.contains(box)) return;
+  let R; try { R = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, powerPreference: 'high-performance' }); } catch (e) { box.classList.add('nogl'); return; }
+  R.outputEncoding = T.sRGBEncoding; R.toneMapping = T.NoToneMapping; R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
+  const SC = new T.Scene(); SC.fog = new T.Fog(0xe6eff6, 2600, 5600);
+  const cam = new T.PerspectiveCamera(30, 2, 5, 6000);
+  SC.add(new T.HemisphereLight(0xf4f9ff, 0x7f93a6, .62));
+  const sun = new T.DirectionalLight(0xfff1dc, 1.05); sun.position.set(-500, 700, 380); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -1100, right: 1100, top: 900, bottom: -900, near: 50, far: 2400 }); sun.shadow.bias = -.0006; SC.add(sun);
+  const M = (c, o = {}) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: .55, metalness: .1 }, o));
+  const add = (g, m, x, y, z, p) => { const o = new T.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; (p || SC).add(o); return o; };
+  const COAST = 320;
+  // море: цвет мельчает к берегу
+  const SG = new T.PlaneGeometry(4200, 2600, 150, 92); SG.rotateX(-Math.PI / 2);
+  const P = SG.attributes.position, N = P.count, base = Float32Array.from(P.array), col = new Float32Array(N * 3);
+  const deep = new T.Color(0x2a7cab), shal = new T.Color(0x86c9d2), tmp = new T.Color();
+  for (let i = 0; i < N; i++) { const x = base[i * 3]; const k = clamp((x + 1300) / (COAST + 1300), 0, 1); tmp.copy(deep).lerp(shal, Math.pow(k, 1.6)); col.set([tmp.r, tmp.g, tmp.b], i * 3); }
+  SG.setAttribute('color', new T.BufferAttribute(col, 3));
+  const sea = new T.Mesh(SG, new T.MeshStandardMaterial({ vertexColors: true, roughness: .28, metalness: .08, transparent: true, opacity: .96 })); sea.receiveShadow = true; SC.add(sea);
+  // берег (степь Мангистау)
+  const sh = new T.Shape(); sh.moveTo(COAST, -1400);
+  for (let z = -1400; z <= 1400; z += 70) sh.lineTo(COAST + Math.sin(z * .011) * 38 + Math.sin(z * .037) * 14, z);
+  sh.lineTo(2300, 1400); sh.lineTo(2300, -1400); sh.lineTo(COAST, -1400);
+  const LG = new T.ExtrudeGeometry(sh, { depth: 8, bevelEnabled: true, bevelThickness: 3, bevelSize: 10, bevelSegments: 3 }); LG.rotateX(Math.PI / 2); LG.translate(0, 6, 0);
+  const land = new T.Mesh(LG, M(0xc9b994, { roughness: .95, metalness: 0 })); land.receiveShadow = true; SC.add(land);
+  // CPF
+  const cpf = new T.Group(); cpf.position.set(480, 6, -90); cpf.scale.setScalar(1.25); SC.add(cpf);
+  add(new T.BoxGeometry(320, 2, 240), M(0xd9dee4, { roughness: .9 }), 0, 1, 0, cpf);
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) add(new T.CylinderGeometry(17, 17, 20, 40), M(0xf6f8fa, { roughness: .35 }), -110 + i * 44, 12, -70 + j * 44, cpf);
+  [[30, -60, 60, 16, 26, 0x9db4c8], [30, -10, 60, 14, 26, 0xc7d3de], [100, -40, 40, 22, 40, 0x0a64a4], [100, 30, 40, 12, 40, 0xdbe3ea], [-20, 60, 90, 10, 30, 0xb9c7d4], [80, 80, 50, 18, 26, 0x19a2df]]
+    .forEach(([x, z, w, h, d, c]) => add(new T.BoxGeometry(w, h, d), M(c, { roughness: .5 }), x, h / 2 + 2, z, cpf));
+  add(new T.BoxGeometry(220, 3, 8), M(0x7f8c99), 20, 14, 10, cpf); add(new T.BoxGeometry(8, 3, 160), M(0x7f8c99), 60, 14, 0, cpf);
+  for (let i = 0; i < 3; i++) add(new T.CylinderGeometry(3, 4, 46, 12), M(0xe4e9ee), 140 + i * 9, 25, -90, cpf);
+  const flare = add(new T.CylinderGeometry(1.6, 2.4, 90, 10), M(0xc9d1d8), 150, 46, 100, cpf);
+  const fire = new T.Mesh(new T.SphereGeometry(5, 16, 12), new T.MeshBasicMaterial({ color: 0xff8a3d, transparent: true, opacity: .9 })); fire.position.set(150, 95, 100); cpf.add(fire);
+  // платформы: ледостойкое основание + верхнее строение
+  function platform(x, z, s) {
+    const g = new T.Group(); g.position.set(x, 0, z); g.scale.setScalar(s); SC.add(g);
+    add(new T.CylinderGeometry(34, 42, 26, 8), M(0xb7c0c8, { roughness: .8 }), 0, 4, 0, g);
+    add(new T.CylinderGeometry(26, 30, 14, 8), M(0xf2b705, { roughness: .45 }), 0, 24, 0, g);
+    add(new T.BoxGeometry(64, 6, 52), M(0x8995a3), 0, 34, 0, g);
+    [[-14, -8, 26, 14, 22, 0xf4f6f8], [12, -10, 20, 18, 18, 0x0a64a4], [14, 12, 22, 10, 20, 0xe9edf1], [-16, 14, 18, 12, 16, 0xcfd7df]].forEach(([a, b, w, h, d, c]) => add(new T.BoxGeometry(w, h, d), M(c), a, 37 + h / 2, b, g));
+    add(new T.CylinderGeometry(15, 15, 1.6, 32), M(0x2f9e6e, { roughness: .6 }), -26, 60, 20, g);
+    add(new T.BoxGeometry(3, 54, 3), M(0xd6362f), 26, 64, -18, g);
+    const boom = add(new T.BoxGeometry(46, 2.4, 2.4), M(0xf2b705), 10, 64, 22, g); boom.rotation.z = .5;
+    add(new T.BoxGeometry(8, 4, 4), M(0xff7a1a), 30, 38, 26, g);
+    return g;
+  }
+  const PL1 = platform(-120, 40, 1.6), PL2 = platform(-250, -420, 1.4);
+  // трубопроводы и кабели: Хазар → Каламкас → берег → CPF
+  const V = (x, y, z) => new T.Vector3(x, y, z);
+  const curves = [new T.CatmullRomCurve3([V(-250, 2, -420), V(-210, 2, -200), V(-140, 2, 20)]), new T.CatmullRomCurve3([V(-90, 2, 40), V(150, 2, 10), V(COAST + 20, 8, -60), V(450, 9, -90)])];
+  curves.forEach(c => add(new T.TubeGeometry(c, 120, 2.4, 8), M(0x0a2547, { transparent: true, opacity: .55, roughness: .4 }), 0, 0, 0));
+  const parts = [];
+  curves.forEach((c, ci) => { for (let k = 0; k < 16; k++) { const p = new T.Mesh(new T.SphereGeometry(3.2, 10, 8), new T.MeshBasicMaterial({ color: ci ? 0xffc93c : 0xff6b81 })); SC.add(p); parts.push({ p, c, o: k / 16 }); } });
+  // канал через Уральскую седловину + буи + буксир с баржей
+  const canal = new T.CatmullRomCurve3([V(-1900, 0, -1100), V(-1200, 0, -700), V(-600, 0, -260), V(-190, 0, 0)]);
+  const cg = new T.TubeGeometry(canal, 160, 26, 8); cg.scale(1, .03, 1);
+  const cm = add(cg, new T.MeshStandardMaterial({ color: 0x1e6f9f, transparent: true, opacity: .5, roughness: .3 }), 0, .6, 0); cm.castShadow = false;
+  for (let k = 0; k <= 26; k++) { const t0 = k / 26, p = canal.getPointAt(t0), tg = canal.getTangentAt(t0), nrm = V(-tg.z, 0, tg.x).normalize();
+    [1, -1].forEach(sd => add(new T.CylinderGeometry(2.2, 2.2, 7, 8), M(sd > 0 ? 0xe0284a : 0x0f957a), p.x + nrm.x * 34 * sd, 3, p.z + nrm.z * 34 * sd)); }
+  const tow = new T.Group(); tow.scale.setScalar(1.8); SC.add(tow);
+  add(new T.BoxGeometry(70, 6, 30), M(0x55606b), 0, 3, 0, tow);
+  const jk = new T.Group(); jk.position.set(0, 6, 0); tow.add(jk);
+  [[-18, -8], [18, -8], [-18, 8], [18, 8]].forEach(([a, b]) => add(new T.BoxGeometry(3, 26, 3), M(0xf2b705), a, 13, b, jk));
+  add(new T.BoxGeometry(42, 4, 22), M(0xf2b705), 0, 26, 0, jk);
+  const tug = add(new T.BoxGeometry(18, 7, 9), M(0xffffff), 70, 3.5, 0, tow); add(new T.BoxGeometry(7, 7, 7), M(0x0a64a4), 2, 7, 0, tug);
+  // подписи
+  const LB = [
+    { p: V(-120, 140, 40), t: 'Каламкас-море', s: 'ледостойкая платформа', n: 29 },
+    { p: V(-250, 115, -420), t: 'Хазар', s: '~30 км к ЮЗ', n: 18 },
+    { p: V(480, 120, -90), t: 'CPF', s: 'береговой комплекс', n: 34 },
+    { p: V(-560, 14, -230), t: 'Канал 75 км', s: 'Уральская седловина', n: 43 },
+    { p: V(150, 10, -10), t: 'Трубопроводы', s: '~64 км до берега', n: 32 },
+  ];
+  lab.innerHTML = LB.map((l, i) => `<button type="button" class="h3l" data-more="${l.n}" style="--i:${i}"><b>${l.t}</b><span>${l.s}</span></button>`).join('');
+  const LE = $$('.h3l', lab);
+  // размер / видимость
+  let W = 1, H = 1, vis = true, stop = false, mx = 0, my = 0;
+  const size = () => { W = cv.clientWidth || 1; H = cv.clientHeight || 1; lab.style.cssText = `top:${cv.offsetTop}px;left:${cv.offsetLeft}px;width:${W}px;height:${H}px;right:auto;bottom:auto`; R.setPixelRatio(Math.min(2.5, (devicePixelRatio || 1) * Z)); R.setSize(W, H, false); cam.aspect = W / H; cam.fov = W / H < 1.2 ? 44 : 34; if (W > 900 && W / H > 1.3) cam.setViewOffset(W, H, -W * .19, H * .1, W, H); else cam.clearViewOffset(); cam.updateProjectionMatrix(); };
+  const ro = new ResizeObserver(size); ro.observe(cv); size();
+  const io = new IntersectionObserver(es => { vis = es[0].isIntersecting; }, { threshold: 0 }); io.observe(box);
+  const pm = e => { const r = box.getBoundingClientRect(); mx = ((e.clientX - r.left) / r.width - .5); my = ((e.clientY - r.top) / r.height - .5); };
+  box.addEventListener('pointermove', pm);
+  const tgt = V(40, 0, -110), v = V(0, 0, 0); const t0 = performance.now();
+  box.classList.add('gl');
+  const frame = now => {
+    if (stop) return; requestAnimationFrame(frame);
+    if (!vis || document.hidden) return;
+    const t = Math.max(0, (now - t0) / 1000);
+    if (!RM) { for (let i = 0; i < N; i++) { const x = base[i * 3], z = base[i * 3 + 2]; P.array[i * 3 + 1] = Math.sin(x * .012 + t * 1.1) * 1.4 + Math.cos(z * .016 + t * .8) * 1.1 + Math.sin((x + z) * .03 + t * 1.7) * .4; } P.needsUpdate = true; SG.computeVertexNormals(); }
+    const a = -.12 + Math.sin(t * .06) * .2 + mx * .18, rad = W / H < 1.2 ? 2000 : 1450;
+    cam.position.set(tgt.x + Math.sin(a) * rad, 600 + Math.sin(t * .11) * 36 - my * 110, tgt.z + Math.cos(a) * rad); cam.lookAt(tgt);
+    parts.forEach(q => { const k = (q.o + t * .045) % 1; q.p.position.copy(q.c.getPointAt(k)); q.p.position.y += 3; });
+    const k = (t * .018) % 1, cp = canal.getPointAt(k), ct = canal.getTangentAt(k); tow.position.set(cp.x, 1 + Math.sin(t * 1.3) * .6, cp.z); tow.rotation.y = Math.atan2(-ct.z, ct.x);
+    fire.scale.setScalar(1 + Math.sin(t * 9) * .18 + Math.sin(t * 23) * .08); fire.material.opacity = .75 + Math.sin(t * 13) * .15;
+    PL1.position.y = Math.sin(t * .9) * .3; PL2.position.y = Math.sin(t * .8 + 1) * .3;
+    R.render(SC, cam);
+    LB.forEach((l, i) => { v.copy(l.p).project(cam); const on = v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05; LE[i].style.opacity = on ? 1 : 0; LE[i].style.transform = `translate(${((v.x + 1) / 2 * W).toFixed(1)}px,${((1 - v.y) / 2 * H).toFixed(1)}px) translate(-50%,-100%)`; });
+  };
+  requestAnimationFrame(frame);
+  CLEAN.push(() => { stop = true; ro.disconnect(); io.disconnect(); box.removeEventListener('pointermove', pm); SC.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); R.dispose(); });
+}
+
+/* ---------- полноэкранная 3D-модель (зашифрована тем же ключом, что и данные) ---------- */
+let K3D_URL = null;
+async function open3D() {
+  const ov = $('#v3d'), pr = $('#v3dP'), bar = $('#v3dBar');
+  ov.classList.add('on'); document.body.classList.add('v3d-open');
+  if (K3D_URL) { ov.classList.remove('ready'); $('#v3dF').src = K3D_URL; return; }
+  if (!CFG.k3d || !DEK) { pr.textContent = '3D-модель не входит в эту сборку'; return; }
+  try {
+    pr.textContent = 'загрузка…';
+    const r = await fetch(CFG.k3d + VQ); if (!r.ok) throw new Error('nofile');
+    const total = +r.headers.get('content-length') || 0, rd = r.body.getReader(), chunks = []; let got = 0;
+    for (;;) { const { done, value } = await rd.read(); if (done) break; chunks.push(value); got += value.length; const k = total ? got / total : 0; pr.textContent = total ? `загрузка ${Math.round(k * 100)}%` : `загружено ${(got / 1e6).toFixed(1)} МБ`; bar.style.width = (total ? k * 100 : 50) + '%'; }
+    const b = new Uint8Array(got); let o = 0; chunks.forEach(c => { b.set(c, o); o += c.length; });
+    pr.textContent = 'расшифровка…'; bar.style.width = '100%';
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, DEK, b.slice(12));
+    K3D_URL = URL.createObjectURL(new Blob([plain], { type: 'text/html' }));
+    pr.textContent = 'строю площадку…'; $('#v3dF').src = K3D_URL;
+  } catch (e) { console.error(e); pr.textContent = 'Не удалось открыть 3D-модель. Обновите страницу (Ctrl+F5).'; }
+}
+function close3D() { const ov = $('#v3d'); ov.classList.remove('on', 'ready'); document.body.classList.remove('v3d-open'); setTimeout(() => { if (!ov.classList.contains('on')) $('#v3dF').src = 'about:blank'; }, 400); }
+function init3D() {
+  $('#v3dF').addEventListener('load', () => { if ($('#v3dF').src.startsWith('blob:')) $('#v3d').classList.add('ready'); });
+  $('#v3dX').addEventListener('click', close3D);
+  addEventListener('message', e => { if (e.data === 'khz-3d-close') close3D(); });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && $('#v3d').classList.contains('on')) close3D(); });
 }
 
 /* =====================================================================
@@ -599,6 +807,43 @@ function dredgeSVG() {
   <text x="586" y="238" text-anchor="end" style="font:500 10px 'IBM Plex Mono',monospace;fill:#0a64a4">проектное дно канала</text>
   </svg></div><p style="margin:8px 0 0;font-size:11.5px;color:var(--muted)">Анимированная схема, не технология работ. </p></div>`;
 }
+
+/* ---- Гант ранних работ: кто, что, когда, как ---- */
+const GY0 = 2023, GY1 = 2032, NOWY = 2026 + 320 / 365;
+const GANTT = [
+  { k: 'Морские изыскания', who: 'ККО · подрядчики изысканий', how: 'батиметрия, геофизика, геотехника, гидрометео → Basis of Design и FEED', n: 53,
+    seg: [[2023.15, 2024.9, 'done', 'выполнены для FEED'], [2026.95, 2027.7, 'plan', 'проверить актуальность после паузы 2025–2026']] },
+  { k: 'Береговые изыскания и земля под CPF', who: 'ККО · акимат и земельные органы', how: 'кадастр → согласования → правоустанавливающий акт → разрешение на строительство', n: 55,
+    seg: [[2023.5, 2025.5, 'done', 'изыскания площадки CPF и трасс'], [2025.5, 2026.85, 'risk', 'устное поручение ускорить не исполнено в срок'], [2026.88, 2027.72, 'plan', 'оформить до FID и выхода EPC']], ms: [[2026.86, 'КМГ: письменное требование ускорить, нояб. 2026']] },
+  { k: 'UXO · зона №200', who: 'МО РК · Минэнерго · оператор', how: 'меморандум → оборудование → обследование → обезвреживание силами МО → акт очистки', n: 48,
+    seg: [[2025.05, 2025.8, 'done', 'перечень оборудования: 71 → 63 позиции, $29,2 млн'], [2025.8, 2026.95, 'risk', 'налоговая развилка ~$10 млн и санкции'], [2027.0, 2028.5, 'plan', 'очистка коридора 31 × 1 км до морских работ']], ms: [[2025.41, 'Меморандум МО — Минэнерго — оператор, 30.05.2025']] },
+  { k: 'Исторические скважины (9)', who: 'ККО', how: 'реестр скважин, мониторинг состояния, обязательства недропользователя', n: 52,
+    seg: [[2024.0, 2024.95, 'done', '6 скважин приняты на баланс, мониторинг выполнен'], [2025.0, 2025.98, 'risk', 'мониторинг 2025 не выполнен — санкции'], [2026.95, 2027.8, 'plan', 'возобновить мониторинг, закрыть статус 3 скважин']] },
+  { k: 'ОВОС и разрешения', who: 'ККО · FEED-консорциум · госэкспертиза', how: 'ОВОС в составе ПСД → общественные процедуры → экспертиза → разрешения', n: 57,
+    seg: [[2024.78, 2025.95, 'done', 'ОВОС в контракте FEED'], [2026.95, 2028.0, 'plan', 'актуализация под оптимизацию JTS']] },
+  { k: 'Дноуглубление канала', who: 'ККО · инженерный блок · подрядчик флота', how: 'батиметрия → проект и разрешения → флот → выемка 17,4 млн м³ → приёмка', n: 43,
+    seg: [[2023.0, 2023.95, 'done', 'Pre-FEED: ~$200 млн в CAPEX'], [2025.0, 2025.95, 'done', 'FEED: $250–300 млн'], [2026.5, 2027.72, 'plan', 'пересмотр объёмов после JTS'], [2028.0, 2030.0, 'plan', 'работы до транспортировки платформ']] },
+];
+const GMS = [[2025.81, 'Санкции OFAC · 22.10.2025', 'risk', 2], [2027.72, 'FID · цель III кв. 2027', 'plan', 0]];
+const gx = y => ((y - GY0) / (GY1 - GY0) * 100).toFixed(2) + '%';
+W.gantt = s => `<div class="gnt" id="gnt"><div class="tip"></div>
+  <div class="g-head"><span></span><div class="g-yrs">${Array.from({ length: GY1 - GY0 }, (_, i) => `<span style="left:${gx(GY0 + i)};width:${(100 / (GY1 - GY0)).toFixed(2)}%">${GY0 + i}</span>`).join('')}</div></div>
+  <div class="g-body">${GANTT.map((r, i) => `<div class="g-row" style="--i:${i}" data-more="${r.n}"><div class="g-lab"><b>${esc(r.k)}</b><span>${esc(r.who)}</span></div>
+    <div class="g-tr">${r.seg.map((g, j) => `<span class="g-bar ${g[2]}" data-r="${i}" data-s="${j}" style="left:${gx(g[0])};width:${((g[1] - g[0]) / (GY1 - GY0) * 100).toFixed(2)}%;--j:${j}"></span>`).join('')}${(r.ms || []).map(m => `<span class="g-ms" style="left:${gx(m[0])}" title="${esc(m[1])}"></span>`).join('')}</div></div>`).join('')}
+    <div class="g-grid"><span></span><div class="g-vls">${GMS.map(m => `<span class="g-vl ${m[2]}" style="left:${gx(m[0])};--lv:${m[3]}"><em>${esc(m[1])}</em></span>`).join('')}<span class="g-vl now" style="left:${gx(NOWY)};--lv:1"><em>сейчас · 16.11.2026</em></span></div></div></div>
+  <div class="g-leg"><span><i class="done"></i>выполнено</span><span><i class="risk"></i>задержка / риск</span><span><i class="plan"></i>окно-ориентир</span><span><i class="ms"></i>веха</span><span class="g-note">Где в материалах нет точных дат, окно выведено из логики «до FID / до морских работ» и подлежит сверке с master schedule.</span></div>
+</div>`;
+MOUNT.gantt = el => {
+  const box = $('#gnt', el), tip = $('.tip', box);
+  $$('.g-bar', box).forEach(b => {
+    b.addEventListener('pointerenter', () => { const r = GANTT[+b.dataset.r], g = r.seg[+b.dataset.s];
+      const yr = y => { const yy = Math.floor(y), q = Math.min(4, Math.floor((y - yy) * 4) + 1); return `${q} кв. ${yy}`; };
+      tip.innerHTML = `<div class="t-h">${esc(r.k)}</div><div class="t-r"><span>Когда</span><b>${yr(g[0])} — ${yr(g[1] - .01)}</b></div><div class="t-r"><span>Что</span><b>${esc(g[3])}</b></div><div class="t-r"><span>Кто</span><b>${esc(r.who)}</b></div><div class="t-r"><span>Как</span><b>${esc(r.how)}</b></div>`;
+      tip.classList.add('on'); const br = box.getBoundingClientRect(), rr = b.getBoundingClientRect(), tw = tip.getBoundingClientRect().width;
+      tip.style.transform = `translate(${clamp(rr.left - br.left, 0, br.width - tw) / Z}px,${(rr.bottom - br.top + 8) / Z}px)`; });
+    b.addEventListener('pointerleave', () => tip.classList.remove('on'));
+  });
+};
 
 /* ---- UXO: эволюция перечня ---- */
 const pairBar = (l, a, b, u, d = 0) => { const mx = Math.max(a, b); return `<div style="display:grid;gap:6px;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.6);border:1px solid var(--glass-b)">
@@ -918,5 +1163,5 @@ function zoomInit() {
   addEventListener('keydown', e => { if (!e.altKey || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
     if (e.key === '=' || e.key === '+') { e.preventDefault(); zoomStep(1); } else if (e.key === '-') { e.preventDefault(); zoomStep(-1); } else if (e.key === '0') { e.preventDefault(); $('#zmV').click(); } });
 }
-function startApp() { zoomInit(); bgFx(); shell(); route(); try { xpInit(); } catch (e) { console.error(e); } }
+function startApp() { zoomInit(); bgFx(); initMore(); init3D(); shell(); route(); try { xpInit(); } catch (e) { console.error(e); } }
 gate();
