@@ -205,7 +205,7 @@ function route() {
   markSeen(page);
   if (slide) {
     const el = $('#s' + (slide === 159 ? 158 : slide));
-    if (el && el.classList.contains('tile')) setTimeout(() => openMore(slide), same ? 60 : 650);
+    if (el && el.matches('.tile,.tp-chip,.tp-pt')) setTimeout(() => openMore(slide), same ? 60 : 650);
     if (el) { el.classList.add('in'); $$('.reveal', el).forEach(x => x.classList.add('in')); setTimeout(() => { el.scrollIntoView({ behavior: RM ? 'auto' : 'smooth', block: 'start' }); el.classList.remove('hl'); void el.offsetWidth; el.classList.add('hl'); }, same ? 30 : 250); }
   } else if (!same) scrollTo({ top: 0 });
 }
@@ -226,14 +226,15 @@ function render() {
           <h1>${esc(m.t)}</h1><p>${esc(m.d)}</p></div>
       </section>
       ${keyStrip(m)}
-      ${m.groups.filter(g => g.t[0] !== '_').map((g, gi) => groupHTML(g, gi)).join('')}
+      ${m.topics.filter(t => t.t[0] !== '_').map((t, ti) => topicHTML(t, ti)).join('')}
       <nav class="pager">${prev ? `<a class="pg glass reveal" href="#${prev.id}"><span class="lbl">← ${prev.n}</span><b>${esc(prev.s)}</b></a>` : '<span></span>'}
         ${next ? `<a class="pg nx glass reveal" href="#${next.id}"><span class="lbl">${next.n} →</span><b>${esc(next.s)}</b></a>` : '<span></span>'}</nav>
     </div>`;
   }
   wireFx(main);
   $$('[data-w]', main).forEach(el => { const f = MOUNT[el.dataset.w]; if (f) try { f(el, S(+el.dataset.n)); } catch (e) { console.error(e); } });
-  if (m.id === 'start') { try { hero3D($('#h3')); } catch (e) { console.error(e); } }
+  if (m.id === 'start') { try { live3D($('#live')); } catch (e) { console.error(e); } }
+  try { abbrify(main); } catch (e) { console.error(e); }
 }
 
 /* ---------- стратегическая подача: главные мазки, группы, плитки, «Подробнее» ---------- */
@@ -273,20 +274,39 @@ function groupHTML(g, gi) {
     ${vis.length ? `<div class="blocks">${layout(vis.map(s => s.n)).map(x => block(x.s, { wide: x.wide })).join('')}</div>` : ''}
     ${tl.length ? `<div class="tiles">${tl.map(tile).join('')}</div>` : ''}</section>`;
 }
+function topicHTML(tp, ti) {
+  const lead = tp.lead.map(S).filter(Boolean), more = tp.more.map(S).filter(Boolean), all = [...lead, ...more];
+  const fl = all.filter(s => s.flag).length, first = all[0];
+  const ph = tp.ph && HAS.has('s' + pad3(tp.ph) + '.webp') ? tp.ph : null;
+  const cnt = all.length;
+  const word = cnt === 1 ? 'материал' : cnt < 5 ? 'материала' : 'материалов';
+  let vis;
+  if (lead.length) vis = `<div class="tp-vis">${layout(lead.map(s => s.n)).map(x => block(x.s, { wide: x.wide, solo: lead.length === 1 })).join('')}</div>`;
+  else vis = `<div class="tp-sum${ph ? ' has-ph' : ''}">${ph ? `<div class="tp-ph"><div class="tp-img" style="background-image:url(s${pad3(ph)}.webp${VQ})"></div><span class="ill">${esc(SIMG[ph] || 'иллюстрация')}</span>${tp.cta3d ? `<button type="button" class="btn-3d sm" data-open3d><span class="b3-ic">${I3D}</span>CPF в 3D<small>реальная модель</small></button>` : ''}</div>` : ''}
+      <div class="tp-pts">${more.map((s, i) => `<button type="button" class="tp-pt" id="s${s.n}" data-more="${s.n}" style="--i:${i}"><span class="tp-n">${String(i + 1).padStart(2, '0')}</span><span class="tp-tx"><b>${esc(s.t)}${s.flag ? ' <i class="wf">⚠</i>' : ''}</b><span>${esc(tileLines(s)[0] || '')}</span></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button>`).join('')}</div></div>`;
+  const chips = lead.length && more.length ? `<div class="tp-in"><span class="tp-lbl">Подробнее внутри темы</span><div class="tp-chips">${more.map(s => `<button type="button" class="tp-chip" id="s${s.n}" data-more="${s.n}"><span>${esc(s.t)}</span>${s.flag ? '<i class="wf">⚠</i>' : ''}</button>`).join('')}</div></div>` : '';
+  return `<section class="topic glass reveal" id="tp${ti}">
+    <div class="tp-h"><span class="grp-n">${String(ti + 1).padStart(2, '0')}</span><div class="tp-ht"><h2>${esc(tp.t)}</h2><span class="tp-sub">${cnt} ${word} внутри${fl ? ` · <em>⚠ ${fl} на сверке</em>` : ''}</span></div>
+      <button type="button" class="tp-go" data-more="${first.n}">Подробнее<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
+    ${vis}${chips}</section>`;
+}
+const I3D = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 2.8l8 4.6v9.2l-8 4.6-8-4.6V7.4z"/><path d="M4 7.4l8 4.6 8-4.6M12 12v9.2"/></svg>';
+
 /* выезжающая панель «Подробнее» */
 let MORE = { list: [], i: 0 };
-function moreList() { const m = DATA.modules.find(x => x.id === ROUTE.page); return m ? m.slides.filter(n => n !== 159) : []; }
+function moreList(n) { const m = DATA.modules.find(x => x.id === MOD_OF[n]); const t = m && m.topics.find(tp => tp.lead.includes(n) || tp.more.includes(n)); return t ? [...t.lead, ...t.more].filter(x => x !== 159) : m ? m.slides : [n]; }
 function openMore(n) {
   n = +n; if (n === 159) n = 158;
   const s = S(n); if (!s) return;
-  MORE.list = moreList(); MORE.i = MORE.list.indexOf(n);
+  MORE.list = moreList(n); MORE.i = MORE.list.indexOf(n);
   const d = $('#drw'), m = DATA.modules.find(x => x.id === MOD_OF[n]);
-  const g = m && m.groups.find(gr => gr.slides.includes(n));
+  const g = m && m.topics.map(t => ({ t: t.t, slides: [...t.lead, ...t.more] })).find(gr => gr.slides.includes(n));
   $('#drwSl').innerHTML = `${m ? sq(m.id) : ''}<span>${m ? esc(m.n + ' · ' + m.s) : ''}${g && g.t[0] !== '_' ? ' · ' + esc(g.t) : ''}</span><b>СЛ ${pad3(n)}</b>`;
   const extra = n === 158 ? body(S(159)) : '';
   $('#drwB').innerHTML = `<h2>${esc(n === 158 ? 'Глоссарий: 30 терминов и сокращений' : s.t)}</h2>${s.flag ? '<div class="chip warn" style="margin-bottom:12px">⚠ в материале есть оговорка: цифры и даты требуют сверки с первичным документом</div>' : ''}
     ${figHTML(n)}${n === 41 ? '<p class="drw-sub">Портфель ранних подпроектов — из чего состоит график:</p>' : ''}${body(s)}${extra}${notesHTML(s.notes, s.flag)}`;
   $('#drwP').disabled = MORE.i <= 0; $('#drwN').disabled = MORE.i < 0 || MORE.i >= MORE.list.length - 1;
+  try { abbrify($('#drwB')); } catch (e) {}
   $('#drwB').scrollTop = 0; d.classList.add('on'); document.body.classList.add('drw-open');
   $$('[data-cu]', d).forEach(countUp);
 }
@@ -404,7 +424,7 @@ function block(s, opts = {}) {
   let inner = s.w && W[s.w] ? W[s.w](s) : body(s) + notesHTML(s.notes, s.flag);
   if (s.n === 44) inner = `<div class="duo"><div>${body(s)}</div>${dredgeSVG()}</div>${notesHTML(s.notes, s.flag)}`;
   else inner = figHTML(s.n) + inner;
-  return `<section class="blk ${cls} spot reveal${wide ? ' w2' : ''}" id="s${s.n}" ${s.w && MOUNT[s.w] ? `data-w="${s.w}" data-n="${s.n}"` : ''}>
+  return `<section class="blk ${cls} spot reveal${wide ? ' w2' : ''}${opts.solo ? ' solo' : ''}" id="s${s.n}" ${s.w && MOUNT[s.w] ? `data-w="${s.w}" data-n="${s.n}"` : ''}>
     <div class="b-h"><span class="sl">СЛ ${pad3(s.n)}</span><h3>${esc(title)}</h3>${s.flag ? '<span class="chip warn flag" title="В тексте слайда есть оговорка: цифры/даты требуют сверки с первичным документом">⚠ сверка</span>' : ''}<button type="button" class="b-more" data-more="${s.n}">Подробнее<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
     ${inner}</section>`;
 }
@@ -427,166 +447,75 @@ function statusRail() {
     ${STATUS.map((x, i) => `<button type="button" class="sr-n ${x.s}" data-more="${x.n}" style="--x:${(i / (STATUS.length - 1) * 100).toFixed(2)}%;--i:${i}"><span class="dot"></span><span class="sr-d">${esc(x.d)}</span><span class="sr-t">${esc(x.t)}</span></button>`).join('')}</div></section>`;
 }
 function pageStart(m) {
-  const s6 = S(6), mods = DATA.modules.filter(x => x.id !== 'start');
+  const s6 = S(6), mods = DATA.modules.filter(x => x.id !== 'start' && x.id !== 'learn');
   const seen = new Set(store.get(seenKey(), []));
   return `<div class="page">
     <section class="hero3d reveal in" id="h3">
-      <div class="h3-fb"></div><canvas class="h3c"></canvas><div class="h3-lab"></div>
+      <div class="h3-fb"></div>
       <div class="h3-txt glass prism">
         <div class="eyebrow">Стратегическая панорама · данные обновлены ${DATA.meta.asof.split('-').reverse().join('.')}</div>
         <h1>Каламкас-море<span>– Хазар</span></h1>
         <p>${esc(s6.notes[0])} КМГ и ЛУКОЙЛ — по 50% в операторе ККО.</p>
-        <div class="h3-btns"><button type="button" class="btn-3d" id="open3d"><span class="b3-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 2.8l8 4.6v9.2l-8 4.6-8-4.6V7.4z"/><path d="M4 7.4l8 4.6 8-4.6M12 12v9.2"/></svg></span>Открыть 3D-модель<small>CPF и морская часть</small></button>
+        <div class="h3-btns"><button type="button" class="btn-3d" data-open3d><span class="b3-ic">${I3D}</span>Открыть 3D-модель<small>CPF и морская часть</small></button>
           <a class="btn-g" href="#start/s16">Карта проекта ↓</a></div>
       </div>
-      <span class="h3-note">3D-схема · не в масштабе</span>
+      <div class="live glass prism" id="live"><iframe title="3D-модель CPF — витрина" tabindex="-1" aria-hidden="true" src="about:blank"></iframe>
+        <div class="lv-ph"><div class="v3d-cube"><i></i><i></i><i></i></div><span class="lv-st">готовлю 3D-модель…</span></div>
+        <button type="button" class="lv-hit" data-open3d aria-label="Открыть 3D-модель на весь экран"></button>
+        <div class="lv-bar"><span class="lv-dot"></span><b>Живая 3D-модель · береговой комплекс CPF</b><span class="lv-cta">${I3D}на весь экран</span></div></div>
       <div class="hero-kpi">${m.key.map(([v, l, d, n], i) => `<button type="button" class="hk glass prism" data-more="${n}" style="--i:${i}"><b>${numHTML(v)}</b><span class="hk-l">${esc(l)}</span><span>${esc(d)}</span></button>`).join('')}</div>
     </section>
     ${statusRail()}
     <div class="blocks">${block(S(7), { wide: true })}</div>
-    ${m.groups.filter(g => g.t[0] !== '_').map((g, gi) => groupHTML(g, gi)).join('')}
+    ${m.topics.filter(t => t.t[0] !== '_').map((t, ti) => topicHTML(t, ti)).join('')}
     <section class="grp"><div class="grp-h reveal"><span class="grp-n">→</span><h2>Разделы проекта</h2><span class="grp-line"></span><span class="chip">изучено ${[...seen].filter(x => mods.some(mm => mm.id === x)).length} из ${mods.length}</span></div>
       <div class="mods">${mods.map((x, i) => `<a class="mod reveal" style="--d:${i * 40}ms;--k:${i}" href="#${x.id}"><div class="ph" style="${banImg(x, 1)}"></div>${sq(x.id, 'mico')}${seen.has(x.id) ? '<span class="chip good v">✓ изучено</span>' : ''}<div class="mod-c glass"><span class="no">${x.id === 'mA' ? 'ПРИЛОЖЕНИЕ' : 'РАЗДЕЛ ' + x.n}</span><b>${esc(x.s)}</b>${x.key[0] ? `<span class="mk"><em>${esc(x.key[0][0])}</em> ${esc(x.key[0][1])}</span>` : `<span class="clamp">${esc(x.d)}</span>`}</div></a>`).join('')}</div></section>
   </div>`;
 }
 
-/* ---------- 3D: анимированная схема на главной (three.js r128) ---------- */
-let THREE_P = null;
-function loadThree() {
-  return THREE_P ||= new Promise((res, rej) => { if (window.THREE) return res(window.THREE); const sc = document.createElement('script'); sc.src = 'lib-three.js' + VQ; sc.onload = () => res(window.THREE); sc.onerror = () => { THREE_P = null; rej(new Error('three')); }; document.head.appendChild(sc); });
-}
-async function hero3D(box) {
-  if (!box) return;
-  $('#open3d', box)?.addEventListener('click', open3D);
-  const cv = $('.h3c', box), lab = $('.h3-lab', box);
-  let T; try { T = await loadThree(); } catch (e) { box.classList.add('nogl'); return; }
-  if (!document.body.contains(box)) return;
-  let R; try { R = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, powerPreference: 'high-performance' }); } catch (e) { box.classList.add('nogl'); return; }
-  R.outputEncoding = T.sRGBEncoding; R.toneMapping = T.NoToneMapping; R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
-  const SC = new T.Scene(); SC.fog = new T.Fog(0xe6eff6, 2600, 5600);
-  const cam = new T.PerspectiveCamera(30, 2, 5, 6000);
-  SC.add(new T.HemisphereLight(0xf4f9ff, 0x7f93a6, .62));
-  const sun = new T.DirectionalLight(0xfff1dc, 1.05); sun.position.set(-500, 700, 380); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -1100, right: 1100, top: 900, bottom: -900, near: 50, far: 2400 }); sun.shadow.bias = -.0006; SC.add(sun);
-  const M = (c, o = {}) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: .55, metalness: .1 }, o));
-  const add = (g, m, x, y, z, p) => { const o = new T.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; (p || SC).add(o); return o; };
-  const COAST = 320;
-  // море: цвет мельчает к берегу
-  const SG = new T.PlaneGeometry(4200, 2600, 150, 92); SG.rotateX(-Math.PI / 2);
-  const P = SG.attributes.position, N = P.count, base = Float32Array.from(P.array), col = new Float32Array(N * 3);
-  const deep = new T.Color(0x2a7cab), shal = new T.Color(0x86c9d2), tmp = new T.Color();
-  for (let i = 0; i < N; i++) { const x = base[i * 3]; const k = clamp((x + 1300) / (COAST + 1300), 0, 1); tmp.copy(deep).lerp(shal, Math.pow(k, 1.6)); col.set([tmp.r, tmp.g, tmp.b], i * 3); }
-  SG.setAttribute('color', new T.BufferAttribute(col, 3));
-  const sea = new T.Mesh(SG, new T.MeshStandardMaterial({ vertexColors: true, roughness: .28, metalness: .08, transparent: true, opacity: .96 })); sea.receiveShadow = true; SC.add(sea);
-  // берег (степь Мангистау)
-  const sh = new T.Shape(); sh.moveTo(COAST, -1400);
-  for (let z = -1400; z <= 1400; z += 70) sh.lineTo(COAST + Math.sin(z * .011) * 38 + Math.sin(z * .037) * 14, z);
-  sh.lineTo(2300, 1400); sh.lineTo(2300, -1400); sh.lineTo(COAST, -1400);
-  const LG = new T.ExtrudeGeometry(sh, { depth: 8, bevelEnabled: true, bevelThickness: 3, bevelSize: 10, bevelSegments: 3 }); LG.rotateX(Math.PI / 2); LG.translate(0, 6, 0);
-  const land = new T.Mesh(LG, M(0xc9b994, { roughness: .95, metalness: 0 })); land.receiveShadow = true; SC.add(land);
-  // CPF
-  const cpf = new T.Group(); cpf.position.set(480, 6, -90); cpf.scale.setScalar(1.25); SC.add(cpf);
-  add(new T.BoxGeometry(320, 2, 240), M(0xd9dee4, { roughness: .9 }), 0, 1, 0, cpf);
-  for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) add(new T.CylinderGeometry(17, 17, 20, 40), M(0xf6f8fa, { roughness: .35 }), -110 + i * 44, 12, -70 + j * 44, cpf);
-  [[30, -60, 60, 16, 26, 0x9db4c8], [30, -10, 60, 14, 26, 0xc7d3de], [100, -40, 40, 22, 40, 0x0a64a4], [100, 30, 40, 12, 40, 0xdbe3ea], [-20, 60, 90, 10, 30, 0xb9c7d4], [80, 80, 50, 18, 26, 0x19a2df]]
-    .forEach(([x, z, w, h, d, c]) => add(new T.BoxGeometry(w, h, d), M(c, { roughness: .5 }), x, h / 2 + 2, z, cpf));
-  add(new T.BoxGeometry(220, 3, 8), M(0x7f8c99), 20, 14, 10, cpf); add(new T.BoxGeometry(8, 3, 160), M(0x7f8c99), 60, 14, 0, cpf);
-  for (let i = 0; i < 3; i++) add(new T.CylinderGeometry(3, 4, 46, 12), M(0xe4e9ee), 140 + i * 9, 25, -90, cpf);
-  const flare = add(new T.CylinderGeometry(1.6, 2.4, 90, 10), M(0xc9d1d8), 150, 46, 100, cpf);
-  const fire = new T.Mesh(new T.SphereGeometry(5, 16, 12), new T.MeshBasicMaterial({ color: 0xff8a3d, transparent: true, opacity: .9 })); fire.position.set(150, 95, 100); cpf.add(fire);
-  // платформы: ледостойкое основание + верхнее строение
-  function platform(x, z, s) {
-    const g = new T.Group(); g.position.set(x, 0, z); g.scale.setScalar(s); SC.add(g);
-    add(new T.CylinderGeometry(34, 42, 26, 8), M(0xb7c0c8, { roughness: .8 }), 0, 4, 0, g);
-    add(new T.CylinderGeometry(26, 30, 14, 8), M(0xf2b705, { roughness: .45 }), 0, 24, 0, g);
-    add(new T.BoxGeometry(64, 6, 52), M(0x8995a3), 0, 34, 0, g);
-    [[-14, -8, 26, 14, 22, 0xf4f6f8], [12, -10, 20, 18, 18, 0x0a64a4], [14, 12, 22, 10, 20, 0xe9edf1], [-16, 14, 18, 12, 16, 0xcfd7df]].forEach(([a, b, w, h, d, c]) => add(new T.BoxGeometry(w, h, d), M(c), a, 37 + h / 2, b, g));
-    add(new T.CylinderGeometry(15, 15, 1.6, 32), M(0x2f9e6e, { roughness: .6 }), -26, 60, 20, g);
-    add(new T.BoxGeometry(3, 54, 3), M(0xd6362f), 26, 64, -18, g);
-    const boom = add(new T.BoxGeometry(46, 2.4, 2.4), M(0xf2b705), 10, 64, 22, g); boom.rotation.z = .5;
-    add(new T.BoxGeometry(8, 4, 4), M(0xff7a1a), 30, 38, 26, g);
-    return g;
-  }
-  const PL1 = platform(-120, 40, 1.6), PL2 = platform(-250, -420, 1.4);
-  // трубопроводы и кабели: Хазар → Каламкас → берег → CPF
-  const V = (x, y, z) => new T.Vector3(x, y, z);
-  const curves = [new T.CatmullRomCurve3([V(-250, 2, -420), V(-210, 2, -200), V(-140, 2, 20)]), new T.CatmullRomCurve3([V(-90, 2, 40), V(150, 2, 10), V(COAST + 20, 8, -60), V(450, 9, -90)])];
-  curves.forEach(c => add(new T.TubeGeometry(c, 120, 2.4, 8), M(0x0a2547, { transparent: true, opacity: .55, roughness: .4 }), 0, 0, 0));
-  const parts = [];
-  curves.forEach((c, ci) => { for (let k = 0; k < 16; k++) { const p = new T.Mesh(new T.SphereGeometry(3.2, 10, 8), new T.MeshBasicMaterial({ color: ci ? 0xffc93c : 0xff6b81 })); SC.add(p); parts.push({ p, c, o: k / 16 }); } });
-  // канал через Уральскую седловину + буи + буксир с баржей
-  const canal = new T.CatmullRomCurve3([V(-1900, 0, -1100), V(-1200, 0, -700), V(-600, 0, -260), V(-190, 0, 0)]);
-  const cg = new T.TubeGeometry(canal, 160, 26, 8); cg.scale(1, .03, 1);
-  const cm = add(cg, new T.MeshStandardMaterial({ color: 0x1e6f9f, transparent: true, opacity: .5, roughness: .3 }), 0, .6, 0); cm.castShadow = false;
-  for (let k = 0; k <= 26; k++) { const t0 = k / 26, p = canal.getPointAt(t0), tg = canal.getTangentAt(t0), nrm = V(-tg.z, 0, tg.x).normalize();
-    [1, -1].forEach(sd => add(new T.CylinderGeometry(2.2, 2.2, 7, 8), M(sd > 0 ? 0xe0284a : 0x0f957a), p.x + nrm.x * 34 * sd, 3, p.z + nrm.z * 34 * sd)); }
-  const tow = new T.Group(); tow.scale.setScalar(1.8); SC.add(tow);
-  add(new T.BoxGeometry(70, 6, 30), M(0x55606b), 0, 3, 0, tow);
-  const jk = new T.Group(); jk.position.set(0, 6, 0); tow.add(jk);
-  [[-18, -8], [18, -8], [-18, 8], [18, 8]].forEach(([a, b]) => add(new T.BoxGeometry(3, 26, 3), M(0xf2b705), a, 13, b, jk));
-  add(new T.BoxGeometry(42, 4, 22), M(0xf2b705), 0, 26, 0, jk);
-  const tug = add(new T.BoxGeometry(18, 7, 9), M(0xffffff), 70, 3.5, 0, tow); add(new T.BoxGeometry(7, 7, 7), M(0x0a64a4), 2, 7, 0, tug);
-  // подписи
-  const LB = [
-    { p: V(-120, 140, 40), t: 'Каламкас-море', s: 'ледостойкая платформа', n: 29 },
-    { p: V(-250, 115, -420), t: 'Хазар', s: '~30 км к ЮЗ', n: 18 },
-    { p: V(480, 120, -90), t: 'CPF', s: 'береговой комплекс', n: 34 },
-    { p: V(-560, 14, -230), t: 'Канал 75 км', s: 'Уральская седловина', n: 43 },
-    { p: V(150, 10, -10), t: 'Трубопроводы', s: '~64 км до берега', n: 32 },
-  ];
-  lab.innerHTML = LB.map((l, i) => `<button type="button" class="h3l" data-more="${l.n}" style="--i:${i}"><b>${l.t}</b><span>${l.s}</span></button>`).join('');
-  const LE = $$('.h3l', lab);
-  // размер / видимость
-  let W = 1, H = 1, vis = true, stop = false, mx = 0, my = 0;
-  const size = () => { W = cv.clientWidth || 1; H = cv.clientHeight || 1; lab.style.cssText = `top:${cv.offsetTop}px;left:${cv.offsetLeft}px;width:${W}px;height:${H}px;right:auto;bottom:auto`; R.setPixelRatio(Math.min(2.5, (devicePixelRatio || 1) * Z)); R.setSize(W, H, false); cam.aspect = W / H; cam.fov = W / H < 1.2 ? 44 : 34; if (W > 900 && W / H > 1.3) cam.setViewOffset(W, H, -W * .19, H * .1, W, H); else cam.clearViewOffset(); cam.updateProjectionMatrix(); };
-  const ro = new ResizeObserver(size); ro.observe(cv); size();
-  const io = new IntersectionObserver(es => { vis = es[0].isIntersecting; }, { threshold: 0 }); io.observe(box);
-  const pm = e => { const r = box.getBoundingClientRect(); mx = ((e.clientX - r.left) / r.width - .5); my = ((e.clientY - r.top) / r.height - .5); };
-  box.addEventListener('pointermove', pm);
-  const tgt = V(40, 0, -110), v = V(0, 0, 0); const t0 = performance.now();
-  box.classList.add('gl');
-  const frame = now => {
-    if (stop) return; requestAnimationFrame(frame);
-    if (!vis || document.hidden) return;
-    const t = Math.max(0, (now - t0) / 1000);
-    if (!RM) { for (let i = 0; i < N; i++) { const x = base[i * 3], z = base[i * 3 + 2]; P.array[i * 3 + 1] = Math.sin(x * .012 + t * 1.1) * 1.4 + Math.cos(z * .016 + t * .8) * 1.1 + Math.sin((x + z) * .03 + t * 1.7) * .4; } P.needsUpdate = true; SG.computeVertexNormals(); }
-    const a = -.12 + Math.sin(t * .06) * .2 + mx * .18, rad = W / H < 1.2 ? 2000 : 1450;
-    cam.position.set(tgt.x + Math.sin(a) * rad, 600 + Math.sin(t * .11) * 36 - my * 110, tgt.z + Math.cos(a) * rad); cam.lookAt(tgt);
-    parts.forEach(q => { const k = (q.o + t * .045) % 1; q.p.position.copy(q.c.getPointAt(k)); q.p.position.y += 3; });
-    const k = (t * .018) % 1, cp = canal.getPointAt(k), ct = canal.getTangentAt(k); tow.position.set(cp.x, 1 + Math.sin(t * 1.3) * .6, cp.z); tow.rotation.y = Math.atan2(-ct.z, ct.x);
-    fire.scale.setScalar(1 + Math.sin(t * 9) * .18 + Math.sin(t * 23) * .08); fire.material.opacity = .75 + Math.sin(t * 13) * .15;
-    PL1.position.y = Math.sin(t * .9) * .3; PL2.position.y = Math.sin(t * .8 + 1) * .3;
-    R.render(SC, cam);
-    LB.forEach((l, i) => { v.copy(l.p).project(cam); const on = v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05; LE[i].style.opacity = on ? 1 : 0; LE[i].style.transform = `translate(${((v.x + 1) / 2 * W).toFixed(1)}px,${((1 - v.y) / 2 * H).toFixed(1)}px) translate(-50%,-100%)`; });
-  };
-  requestAnimationFrame(frame);
-  CLEAN.push(() => { stop = true; ro.disconnect(); io.disconnect(); box.removeEventListener('pointermove', pm); SC.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); R.dispose(); });
-}
-
 /* ---------- полноэкранная 3D-модель (зашифрована тем же ключом, что и данные) ---------- */
-let K3D_URL = null;
-async function open3D() {
-  const ov = $('#v3d'), pr = $('#v3dP'), bar = $('#v3dBar');
-  ov.classList.add('on'); document.body.classList.add('v3d-open');
-  if (K3D_URL) { ov.classList.remove('ready'); $('#v3dF').src = K3D_URL; return; }
-  if (!CFG.k3d || !DEK) { pr.textContent = '3D-модель не входит в эту сборку'; return; }
-  try {
-    pr.textContent = 'загрузка…';
+let K3D_P = null; const K3D_L = new Set();
+function getK3D() {
+  return K3D_P ||= (async () => {
+    if (!CFG.k3d || !DEK) throw new Error('nok3d');
     const r = await fetch(CFG.k3d + VQ); if (!r.ok) throw new Error('nofile');
     const total = +r.headers.get('content-length') || 0, rd = r.body.getReader(), chunks = []; let got = 0;
-    for (;;) { const { done, value } = await rd.read(); if (done) break; chunks.push(value); got += value.length; const k = total ? got / total : 0; pr.textContent = total ? `загрузка ${Math.round(k * 100)}%` : `загружено ${(got / 1e6).toFixed(1)} МБ`; bar.style.width = (total ? k * 100 : 50) + '%'; }
+    for (;;) { const { done, value } = await rd.read(); if (done) break; chunks.push(value); got += value.length; K3D_L.forEach(f => f(total ? got / total : -got)); }
     const b = new Uint8Array(got); let o = 0; chunks.forEach(c => { b.set(c, o); o += c.length; });
-    pr.textContent = 'расшифровка…'; bar.style.width = '100%';
+    K3D_L.forEach(f => f(1.01));
     const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, DEK, b.slice(12));
-    K3D_URL = URL.createObjectURL(new Blob([plain], { type: 'text/html' }));
-    pr.textContent = 'строю площадку…'; $('#v3dF').src = K3D_URL;
-  } catch (e) { console.error(e); pr.textContent = 'Не удалось открыть 3D-модель. Обновите страницу (Ctrl+F5).'; }
+    return URL.createObjectURL(new Blob([plain], { type: 'text/html' }));
+  })().catch(e => { K3D_P = null; throw e; });
 }
-function close3D() { const ov = $('#v3d'); ov.classList.remove('on', 'ready'); document.body.classList.remove('v3d-open'); setTimeout(() => { if (!ov.classList.contains('on')) $('#v3dF').src = 'about:blank'; }, 400); }
+const progTxt = k => k > 1 ? 'расшифровка…' : k >= 0 ? `загрузка ${Math.round(k * 100)}%` : `загружено ${(-k / 1e6).toFixed(1)} МБ`;
+function postLive(msg) { $$('#live iframe').forEach(f => { try { f.contentWindow.postMessage(msg, '*'); } catch (e) {} }); }
+async function live3D(box) {
+  if (!box) return;
+  const fr = $('iframe', box), st = $('.lv-st', box);
+  const onp = k => { st.textContent = progTxt(k); }; K3D_L.add(onp);
+  let vis = true;
+  const io = new IntersectionObserver(es => { vis = es[0].isIntersecting; postLive(vis && !$('#v3d').classList.contains('on') ? 'khz-resume' : 'khz-pause'); }); io.observe(box);
+  const onMsg = e => { if (e.data === 'khz-kiosk-ready' && e.source === fr.contentWindow) { box.classList.add('ready'); if (!vis) postLive('khz-pause'); } };
+  addEventListener('message', onMsg);
+  CLEAN.push(() => { io.disconnect(); K3D_L.delete(onp); removeEventListener('message', onMsg); fr.src = 'about:blank'; });
+  try { const url = await getK3D(); if (!document.body.contains(box)) return; st.textContent = 'строю площадку…'; fr.src = url + '#kiosk'; }
+  catch (e) { console.error(e); box.classList.add('fail'); st.textContent = '3D-модель недоступна'; }
+}
+async function open3D() {
+  const ov = $('#v3d'), pr = $('#v3dP'), bar = $('#v3dBar');
+  ov.classList.remove('ready'); ov.classList.add('on'); document.body.classList.add('v3d-open'); postLive('khz-pause');
+  const onp = k => { pr.textContent = progTxt(k); bar.style.width = Math.min(100, k > 0 ? k * 100 : 50) + '%'; };
+  K3D_L.add(onp);
+  try { const url = await getK3D(); pr.textContent = 'строю площадку…'; bar.style.width = '100%'; $('#v3dF').src = url; }
+  catch (e) { console.error(e); pr.textContent = 'Не удалось открыть 3D-модель. Обновите страницу (Ctrl+F5).'; }
+  finally { K3D_L.delete(onp); }
+}
+function close3D() { const ov = $('#v3d'); ov.classList.remove('on', 'ready'); document.body.classList.remove('v3d-open'); postLive('khz-resume'); setTimeout(() => { if (!ov.classList.contains('on')) $('#v3dF').src = 'about:blank'; }, 400); }
 function init3D() {
   $('#v3dF').addEventListener('load', () => { if ($('#v3dF').src.startsWith('blob:')) $('#v3d').classList.add('ready'); });
   $('#v3dX').addEventListener('click', close3D);
   addEventListener('message', e => { if (e.data === 'khz-3d-close') close3D(); });
+  document.addEventListener('click', e => { if (e.target.closest('[data-open3d]')) { e.preventDefault(); open3D(); } });
   addEventListener('keydown', e => { if (e.key === 'Escape' && $('#v3d').classList.contains('on')) close3D(); });
 }
 
@@ -598,29 +527,55 @@ const W = {}, MOUNT = {};
 const ptsMini = (arr, start = 0) => `<ol class="pts">${arr.map((t, i) => `<li style="--i:${i}"><span class="k">${String(i + 1 + start).padStart(2, '0')}</span><span>${esc(t)}</span></li>`).join('')}</ol>`;
 
 /* ---- карта ---- */
-W.map = s => `<div class="map" id="mapW"><svg viewBox="0 0 900 500" aria-label="Схема расположения">
-  <defs><radialGradient id="kG"><stop offset="0" stop-color="#19a2df" stop-opacity=".55"/><stop offset="1" stop-color="#0a64a4" stop-opacity=".15"/></radialGradient>
-  <radialGradient id="hG"><stop offset="0" stop-color="#ff5a6e" stop-opacity=".5"/><stop offset="1" stop-color="#e0284a" stop-opacity=".12"/></radialGradient>
-  <pattern id="sand" width="8" height="8" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".9" fill="#c9b48a" opacity=".5"/></pattern></defs>
-  ${[0, 1, 2, 3, 4].map(k => `<path d="M0 ${120 + k * 70} C200 ${100 + k * 70} 380 ${150 + k * 60} 600 ${120 + k * 66} S860 ${170 + k * 58} 900 ${150 + k * 62}" fill="none" stroke="#0a64a4" stroke-opacity=".08" stroke-dasharray="2 6"/>`).join('')}
-  <path d="M900 120 C810 160 730 220 655 290 C610 330 572 345 560 362 C550 382 566 394 596 398 C646 404 692 424 722 452 C742 470 752 488 760 500 L900 500 Z" fill="#f2ead8"/>
-  <path d="M900 120 C810 160 730 220 655 290 C610 330 572 345 560 362 C550 382 566 394 596 398 C646 404 692 424 722 452 C742 470 752 488 760 500 L900 500 Z" fill="url(#sand)" stroke="#b89b64" stroke-width="1.4"/>
-  <text x="705" y="400" style="font:500 12px Onest,sans-serif;fill:#7a6640">полуостров Бузачи</text>
-  <text x="70" y="70" style="font:500 13px 'IBM Plex Mono',monospace;letter-spacing:.35em;fill:#0a64a4;opacity:.55">КАСПИЙСКОЕ МОРЕ</text>
-  <g><path class="route-d" d="M470 178 L690 262" stroke="#0a2547" stroke-opacity=".5" fill="none"/><rect x="545" y="196" width="104" height="22" rx="6" fill="#fff" opacity=".9"/><text x="597" y="211" text-anchor="middle" style="font:500 11px 'IBM Plex Mono',monospace;fill:#0a2547">~64 км до берега</text></g>
-  <g><path class="route-d" d="M440 186 L322 258" stroke="#0a2547" stroke-opacity=".5" fill="none"/><rect x="330" y="206" width="86" height="22" rx="6" fill="#fff" opacity=".9"/><text x="373" y="221" text-anchor="middle" style="font:500 11px 'IBM Plex Mono',monospace;fill:#0a2547">~30 км ЮЗ</text></g>
-  <g><path class="route-d" d="M318 276 L556 362" stroke="#e0284a" stroke-opacity=".5" fill="none"/><rect x="380" y="318" width="118" height="22" rx="6" fill="#fff" opacity=".9"/><text x="439" y="333" text-anchor="middle" style="font:500 11px 'IBM Plex Mono',monospace;fill:#e0284a">~65 км до Бузачи</text></g>
-  <g class="mk" data-k="0"><ellipse cx="470" cy="176" rx="124" ry="16" transform="rotate(-11 470 176)" fill="url(#kG)" stroke="#0a64a4" stroke-width="1.5" class="core"/><circle cx="470" cy="176" r="6" fill="#0a64a4"/><circle class="halo" cx="470" cy="176" r="6" fill="none" stroke="#0a64a4" stroke-width="2"/>
-    <text x="470" y="146" text-anchor="middle" style="font:600 15px Unbounded,Onest,sans-serif;fill:#0a2547">Каламкас-море</text><text x="470" y="214" text-anchor="middle" style="font:500 10.5px 'IBM Plex Mono',monospace;fill:#3b5170">~50 × 6 км</text></g>
-  <g class="mk" data-k="1"><ellipse cx="300" cy="268" rx="62" ry="24" transform="rotate(-18 300 268)" fill="url(#hG)" stroke="#e0284a" stroke-width="1.5" class="core"/><circle cx="300" cy="268" r="6" fill="#e0284a"/><circle class="halo" cx="300" cy="268" r="6" fill="none" stroke="#e0284a" stroke-width="2" style="animation-delay:.8s"/>
-    <text x="300" y="312" text-anchor="middle" style="font:600 15px Unbounded,Onest,sans-serif;fill:#0a2547">Хазар</text></g>
-  <path id="boatPath" d="M380 150 C430 120 560 130 590 170 C610 200 520 220 450 210 C390 200 350 180 380 150 Z" fill="none"/>
-  <g><path d="M-7 -4 L7 0 L-7 4 Z" fill="#0a2547"/><animateMotion dur="18s" repeatCount="indefinite" rotate="auto"><mpath href="#boatPath"/></animateMotion></g>
-  <g transform="translate(70 420)"><circle r="24" fill="#fff" opacity=".8"/><path d="M0 -17 L6 4 L0 0 L-6 4 Z" fill="#0a2547"/><text y="-28" text-anchor="middle" style="font:600 11px 'IBM Plex Mono',monospace;fill:#0a2547">С</text></g>
-  <g transform="translate(130 470)"><rect width="200" height="22" rx="7" fill="#fff" opacity=".8"/><text x="10" y="15" style="font:500 10.5px 'IBM Plex Mono',monospace;fill:#3b5170">глубины 6–8 м · схема не в масштабе</text></g>
-  </svg><div class="mapcard glass prism" id="mapCard"></div></div>
-  <div class="yr" style="margin-top:12px"><button class="btn" data-k="0">Каламкас-море</button><button class="btn" data-k="1">Хазар</button><button class="btn" data-k="2">Ауэзов</button></div>
-  ${notesHTML(s.notes)}`;
+/* ---- карта: реальная береговая линия (Natural Earth 1:10m), положение участков ориентировочное ---- */
+const CASPIAN_D = 'M332.0 694.0L326.4 696.3L325.8 694.5L327.1 689.8L325.1 689.4L325.8 684.8L324.4 681.5L315.4 675.5L312.6 670.9L313.3 666.3L314.7 666.3L318.8 674.1L323.0 675.0L329.9 670.0L330.6 673.2L333.4 676.4L334.1 685.7L338.9 694.5L332.0 694.0ZM204.6 700.0L202.5 689.8L192.8 678.7L189.4 671.8L189.4 666.3L200.4 641.7L205.3 637.6L214.3 635.3L213.6 640.4L202.5 646.8L196.3 663.9L196.3 672.7L200.4 677.8L203.2 676.9L203.9 690.3L206.7 695.4L212.9 697.7L216.4 700.9L219.8 700.9L228.8 695.4L225.4 703.7L219.8 707.4L213.6 706.5L204.6 700.0ZM245.4 637.6L259.3 633.9L260.0 637.1L258.6 643.1L255.1 648.2L256.5 658.9L254.4 664.9L251.0 668.6L246.1 669.5L243.4 667.2L242.0 661.2L245.4 637.6ZM96.6 246.8L87.6 244.0L89.0 237.5L82.7 231.5L81.4 232.5L81.4 235.7L68.2 232.0L62.0 227.8L58.5 222.3L59.9 229.7L73.1 243.6L75.8 252.3L64.1 250.5L57.1 239.9L53.7 239.4L53.7 241.2L56.4 244.5L58.5 255.6L63.4 258.4L70.3 265.8L71.7 270.8L70.3 276.9L62.7 270.8L53.7 259.3L48.1 254.7L43.3 254.7L48.1 260.2L48.8 267.1L56.4 275.0L53.7 276.9L35.7 269.9L32.2 271.3L34.3 275.9L41.2 279.2L43.3 292.1L50.9 303.2L57.1 308.3L58.5 311.5L57.1 314.3L54.4 314.8L48.1 310.2L30.8 303.7L27.4 298.6L32.2 293.5L28.7 291.7L26.7 293.0L23.2 299.5L14.9 305.1L15.6 308.8L11.4 314.3L17.0 314.8L20.4 317.6L23.2 339.8L21.8 342.1L17.7 338.8L13.5 331.0L8.0 329.6L5.2 334.2L-1.0 336.5L-12.8 344.4L-8.6 354.1L-12.8 360.1L-14.2 358.7L-16.3 347.1L-19.7 343.0L-23.2 340.7L-21.8 354.1L-30.8 342.5L-32.2 344.4L-25.3 355.9L-23.9 361.9L-27.3 363.3L-34.9 349.5L-39.8 348.5L-32.9 359.6L-34.9 368.0L-37.0 368.0L-41.9 356.9L-48.8 350.8L-55.0 348.1L-57.7 351.8L-57.7 -82.2L1057.7 -82.2L1057.7 1177.7L514.7 1177.7L513.4 1174.1L516.1 1166.7L515.4 1161.6L513.4 1156.0L509.9 1152.8L502.3 1156.5L488.4 1156.9L482.2 1163.0L473.2 1158.8L455.2 1163.0L437.9 1163.0L435.1 1160.2L435.8 1153.7L442.8 1131.5L444.8 1119.9L446.2 1083.9L437.9 1063.5L437.2 1052.0L426.8 1042.7L424.1 1033.9L418.5 1035.3L414.4 1033.9L406.8 1024.2L388.8 985.8L385.3 971.0L382.5 965.0L383.2 956.2L375.6 947.9L365.9 928.0L357.6 924.3L356.2 920.6L357.6 912.3L355.5 879.5L350.0 872.5L342.4 866.5L326.4 858.6L258.6 846.2L245.4 839.2L237.8 830.0L236.4 824.0L237.8 811.9L236.4 800.8L237.8 798.5L235.8 793.4L235.8 775.9L237.8 770.8L241.3 778.6L244.1 774.9L246.8 762.9L248.9 761.5L249.6 751.8L252.4 750.0L257.9 753.7L288.4 759.7L311.2 756.0L313.3 760.1L332.7 761.1L337.5 765.7L340.3 763.8L343.1 757.8L360.4 758.8L371.4 767.5L377.0 774.9L385.3 776.3L386.7 778.2L386.0 780.0L383.2 781.9L386.0 786.5L406.8 797.6L412.3 798.5L423.4 796.7L428.2 794.4L440.7 780.0L455.2 777.7L458.0 777.7L456.6 786.5L462.1 788.3L475.3 785.6L487.8 791.6L492.6 791.1L494.7 787.9L494.0 783.7L491.2 780.5L476.7 771.7L469.1 764.3L464.2 763.4L446.2 768.0L440.7 762.9L434.4 742.6L429.6 734.2L403.3 713.0L394.3 711.1L391.5 707.4L379.1 699.1L377.7 694.5L377.7 682.9L382.5 679.7L383.2 672.7L375.6 670.4L374.9 667.2L377.0 663.0L386.0 658.4L397.1 657.9L399.8 656.1L403.3 650.5L413.7 642.7L422.7 639.4L433.1 650.1L437.2 650.5L438.6 646.8L431.7 629.7L434.4 620.5L431.7 613.1L435.1 604.7L441.4 595.5L444.1 586.7L460.8 566.4L462.8 561.7L464.2 550.6L467.0 553.0L472.5 562.2L479.4 565.4L489.1 565.4L498.8 563.1L511.3 551.6L517.5 551.1L522.4 545.1L526.5 534.9L530.7 532.1L534.8 538.6L536.9 546.5L556.3 550.2L561.8 555.7L565.3 556.6L578.4 549.3L595.1 553.0L654.6 545.1L662.9 547.4L676.8 545.6L685.8 547.4L718.3 562.2L737.7 565.0L751.5 571.4L769.5 569.6L790.3 575.1L806.9 567.7L811.1 564.0L816.6 565.9L819.4 563.6L820.8 561.3L820.1 558.5L816.6 556.2L796.5 552.0L791.0 546.0L775.8 542.8L745.3 528.4L740.4 522.0L731.4 520.1L722.4 516.0L719.0 513.2L719.7 509.9L717.6 505.8L719.7 500.2L719.0 487.3L720.4 482.2L722.4 479.0L729.4 475.7L734.9 460.9L741.8 448.0L745.3 443.8L753.6 439.2L763.3 425.3L769.5 409.1L777.1 400.8L780.6 389.2L786.1 377.7L784.1 370.3L784.8 366.6L791.0 356.9L793.8 333.3L799.3 308.8L799.3 289.8L793.8 275.5L785.4 264.4L775.8 254.7L779.2 255.1L788.9 262.1L788.9 259.7L785.4 257.4L784.1 253.3L783.4 248.2L784.8 243.1L773.0 252.3L768.8 250.5L768.8 245.4L770.9 238.0L777.1 226.4L777.1 231.5L783.4 234.3L786.1 232.0L787.5 227.8L788.2 217.7L790.3 213.0L791.7 218.6L793.8 217.2L796.5 209.3L806.9 208.4L808.3 203.8L809.0 193.1L805.5 186.7L789.6 181.6L788.2 177.9L788.9 169.1L785.4 149.7L779.2 137.2L767.4 138.1L757.1 123.3L753.6 121.0L727.3 125.2L716.9 123.3L695.4 123.3L687.1 120.1L680.2 112.7L664.3 109.4L660.8 109.9L658.8 112.2L657.4 124.7L645.6 138.6L627.6 145.0L622.1 145.5L615.8 140.9L613.1 141.3L611.7 143.7L612.4 147.4L620.0 151.1L622.8 155.7L624.1 161.7L598.5 160.8L590.9 156.1L590.2 150.1L588.8 150.6L577.1 139.5L576.4 136.3L581.2 129.8L580.5 127.0L577.1 125.6L569.4 140.9L566.0 142.3L559.8 142.3L548.7 138.1L557.0 128.4L552.8 127.0L539.7 134.4L535.5 134.4L527.9 129.8L516.8 120.1L514.8 115.5L518.2 103.9L518.2 98.3L515.4 93.7L510.6 93.3L507.1 96.0L502.3 112.7L498.8 113.1L489.8 98.8L481.5 92.8L433.1 81.2L425.4 76.6L420.6 77.5L404.7 87.7L379.1 93.3L366.6 104.4L359.0 99.3L354.8 99.3L353.4 103.4L354.8 104.4L338.2 132.6L334.8 135.3L332.7 130.7L338.2 118.2L336.8 116.4L327.8 125.2L323.0 127.9L317.4 129.3L310.5 127.0L309.1 145.5L307.8 150.1L305.0 154.3L301.5 156.1L298.1 154.8L304.3 146.0L303.6 142.7L299.4 141.8L292.5 143.7L289.1 146.9L279.4 139.0L275.2 137.6L272.4 141.8L266.2 159.4L262.8 162.6L264.1 158.9L264.1 149.2L261.4 151.5L257.9 160.8L249.6 164.0L240.6 180.2L236.4 184.8L233.0 183.9L235.1 175.1L233.0 173.7L224.7 178.3L207.4 196.4L199.1 209.3L194.9 211.2L185.2 211.2L178.3 218.6L172.1 221.8L170.0 225.5L161.7 224.6L158.9 226.9L157.5 235.2L152.0 233.4L148.5 228.3L146.4 229.2L145.7 238.0L137.4 229.7L135.4 230.1L135.4 241.2L122.9 225.5L119.4 223.7L120.8 241.2L116.7 238.9L111.1 246.8L109.7 240.3L107.0 237.1L95.9 232.0L90.4 226.4L91.1 233.8L93.8 237.1L96.6 246.8ZM697.5 545.1L689.9 538.6L685.1 532.1L683.0 526.1L685.8 522.0L691.3 517.8L692.0 512.7L703.1 514.6L706.5 519.2L711.4 536.3L712.1 546.5L707.2 548.8L697.5 545.1ZM-47.4 399.4L-49.5 406.8L-46.7 410.0L-46.7 414.2L-39.8 427.2L-45.3 423.9L-49.5 427.2L-53.6 427.6L-55.0 429.5L-54.3 434.6L-57.7 431.2L-57.7 417.7L-55.7 415.6L-57.7 415.9L-57.7 391.1L-47.4 392.9L-47.4 399.4ZM-52.3 378.1L-57.7 385.5L-57.7 368.6L-52.3 378.1ZM154.7 325.9L150.6 322.2L147.8 315.7L138.8 290.7L138.1 285.6L144.4 285.6L152.7 290.7L158.2 297.7L161.0 305.1L161.7 311.5L158.2 324.0L154.7 325.9Z';
+const GEO = { k: 0.702153, sx: 273.8829 };
+const geo = (lon, lat) => [+((lon - 49) * GEO.k * GEO.sx).toFixed(1), +((47.4 - lat) * GEO.sx).toFixed(1)];
+W.map = s => {
+  const [kx, ky] = geo(50.85, 45.80), [hx, hy] = geo(50.58, 45.60), [lx, ly] = geo(51.47, 45.39), [cx, cy] = geo(51.6, 45.32);
+  const VB = [173, 315, 539, 370], km = 273.8829 / 111.2;
+  const grid = [];
+  for (let lat = 45; lat <= 46.25; lat += .25) { const y = geo(50, lat)[1]; grid.push(`<path d="M${VB[0]} ${y}H${VB[0] + VB[2]}" class="gl"/><text x="${VB[0] + 4}" y="${y - 3}" class="gt">${Math.floor(lat)}°${String(Math.round(lat % 1 * 60)).padStart(2, '0')}′ с.ш.</text>`); }
+  for (let lon = 50; lon <= 52.5; lon += .5) { const x = geo(lon, 45)[0]; grid.push(`<path d="M${x} ${VB[1]}V${VB[1] + VB[3]}" class="gl"/><text x="${x + 3}" y="${VB[1] + VB[3] - 4}" class="gt">${Math.floor(lon)}°${String(Math.round(lon % 1 * 60)).padStart(2, '0')}′ в.д.</text>`); }
+  return `<div class="map real" id="mapW"><svg viewBox="${VB.join(' ')}" aria-label="Карта расположения участков">
+  <defs>
+    <linearGradient id="wG" x1="0" y1="0" x2=".35" y2="1"><stop offset="0" stop-color="#9ed3da"/><stop offset=".5" stop-color="#6db4cf"/><stop offset="1" stop-color="#3f8fbd"/></linearGradient>
+    <filter id="wN" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".55 .12" numOctaves="2" seed="4"/><feColorMatrix values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .5 -.18"/></filter>
+    <linearGradient id="lG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e8dab6"/><stop offset=".55" stop-color="#d9c398"/><stop offset="1" stop-color="#c7a878"/></linearGradient>
+    <filter id="terr" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="6" seed="9" result="n"/>
+      <feDiffuseLighting in="n" surfaceScale="3.2" lighting-color="#ffffff" result="lt"><feDistantLight azimuth="225" elevation="48"/></feDiffuseLighting>
+      <feComposite in="SourceGraphic" in2="lt" operator="arithmetic" k1="1.12" k2="0" k3="0" k4="0" result="sh"/><feComposite in="sh" in2="SourceAlpha" operator="in"/></filter>
+    <filter id="cHalo" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="4"/></filter>
+    <radialGradient id="kG"><stop offset="0" stop-color="#ffd27a" stop-opacity=".75"/><stop offset="1" stop-color="#e08a1e" stop-opacity=".25"/></radialGradient>
+    <radialGradient id="hG"><stop offset="0" stop-color="#ff9aa8" stop-opacity=".7"/><stop offset="1" stop-color="#e0284a" stop-opacity=".22"/></radialGradient>
+  </defs>
+  <rect x="${VB[0]}" y="${VB[1]}" width="${VB[2]}" height="${VB[3]}" fill="url(#wG)"/>
+  <rect x="${VB[0]}" y="${VB[1]}" width="${VB[2]}" height="${VB[3]}" filter="url(#wN)" opacity=".5"/>
+  <path d="${CASPIAN_D}" fill="none" stroke="#d2f3ef" stroke-width="16" opacity=".8" filter="url(#cHalo)"/>
+  <path d="${CASPIAN_D}" fill="url(#lG)" filter="url(#terr)"/>
+  <path d="${CASPIAN_D}" fill="none" stroke="#fbf6e8" stroke-width=".9" opacity=".95"/>
+  <g class="grid">${grid.join('')}</g>
+  <text x="${VB[0] + 26}" y="${VB[1] + 40}" class="ml sea">СЕВЕРНЫЙ КАСПИЙ</text>
+  <text x="${VB[0] + 26}" y="${VB[1] + 54}" class="ml sea2">мелководье · глубины 3–10 м · ледовый период</text>
+  <text x="${geo(51.95, 45.1)[0]}" y="${geo(51.95, 45.1)[1]}" class="ml land">п-ов Бузачи</text>
+  <text x="${VB[0] + VB[2] - 10}" y="${geo(52, 45.36)[1]}" text-anchor="end" class="ml land sm">м-я Каламкас (суша), Каражанбас</text>
+  <g class="far"><text x="${geo(51.75, 46.2)[0]}" y="${VB[1] + 14}" class="ml far">↑ Атырау ~160 км</text><text x="${VB[0] + VB[2] - 10}" y="${geo(51, 45.98)[1]}" text-anchor="end" class="ml far">Кашаган ~120 км ↗</text><text x="${geo(50.4, 45)[0]}" y="${VB[1] + VB[3] - 20}" class="ml far">↓ Актау ~220 км · Баутино ~145 км</text></g>
+  <path class="route-d pipe" d="M${kx + 6} ${ky + 4} Q${(kx + lx) / 2 + 30} ${(ky + ly) / 2 - 18} ${lx} ${ly} L${cx} ${cy}"/>
+  <g class="rlab" transform="translate(${(kx + lx) / 2 + 20} ${(ky + ly) / 2 - 18})"><rect x="-46" y="-11" width="92" height="20" rx="6"/><text text-anchor="middle" y="3">~64 км до берега</text></g>
+  <path class="route-d" d="M${hx + 4} ${hy - 3} L${kx - 6} ${ky + 4}" style="stroke:#e0284a"/>
+  <g class="rlab" transform="translate(${(hx + kx) / 2 - 30} ${(hy + ky) / 2})"><rect x="-26" y="-11" width="52" height="20" rx="6"/><text text-anchor="middle" y="3">~30 км</text></g>
+  <g class="mk" data-k="0"><ellipse cx="${kx}" cy="${ky}" rx="${(25 * km).toFixed(1)}" ry="${(3.2 * km).toFixed(1)}" transform="rotate(-24 ${kx} ${ky})" fill="url(#kG)" stroke="#b86a0a" stroke-width="1.1" class="core"/>
+    <circle cx="${kx}" cy="${ky}" r="4.5" fill="#0a2547" stroke="#fff" stroke-width="1.6"/><circle class="halo" cx="${kx}" cy="${ky}" r="4.5"/>
+    <text x="${kx - 6}" y="${ky - 22}" text-anchor="middle" class="ml fld">Каламкас-море</text><text x="${kx - 6}" y="${ky - 11}" text-anchor="middle" class="ml fld2">структура ~50 × 6 км</text></g>
+  <g class="mk" data-k="1"><ellipse cx="${hx}" cy="${hy}" rx="${(9 * km).toFixed(1)}" ry="${(4 * km).toFixed(1)}" transform="rotate(-18 ${hx} ${hy})" fill="url(#hG)" stroke="#c81e45" stroke-width="1.1" class="core"/>
+    <circle cx="${hx}" cy="${hy}" r="4.5" fill="#0a2547" stroke="#fff" stroke-width="1.6"/><circle class="halo" cx="${hx}" cy="${hy}" r="4.5"/>
+    <text x="${hx}" y="${hy + 24}" text-anchor="middle" class="ml fld">Хазар</text></g>
+  <g class="cpf" data-more="34"><rect x="${cx - 5}" y="${cy - 5}" width="10" height="10" rx="2" fill="#0f957a" stroke="#fff" stroke-width="1.6"/><text x="${cx + 9}" y="${cy + 4}" class="ml fld2 dk">CPF · берег (ориентир)</text></g>
+  <g transform="translate(${VB[0] + VB[2] - 30} ${VB[1] + 92})" class="na"><circle r="15"/><path d="M0 -10 L5 5 L0 1.5 L-5 5 Z"/><text y="-19" text-anchor="middle">С</text></g>
+  <g transform="translate(${VB[0] + 16} ${VB[1] + VB[3] - 44})" class="sb"><rect x="-6" y="-14" width="${(50 * km + 20).toFixed(0)}" height="30" rx="6"/><path d="M0 4h${(25 * km).toFixed(1)}" class="a"/><path d="M${(25 * km).toFixed(1)} 4h${(25 * km).toFixed(1)}" class="b"/><text x="0" y="-3">0</text><text x="${(25 * km).toFixed(1)}" y="-3" text-anchor="middle">25</text><text x="${(50 * km).toFixed(1)}" y="-3" text-anchor="end">50 км</text></g>
+  </svg><div class="mapcard glass prism" id="mapCard"></div><span class="map-src">береговая линия — Natural Earth 1:10 млн; контуры и положение участков — ориентировочно, по открытым данным</span></div>
+  <div class="yr" style="margin-top:12px"><button class="btn" data-k="0">Каламкас-море</button><button class="btn" data-k="1">Хазар</button><button class="btn" data-k="2">Ауэзов</button></div>`;
+};
 MOUNT.map = el => {
   const s18 = S(18), s17 = S(17);
   const info = [
@@ -670,7 +625,7 @@ W.production = s => `${body(s)}${notesHTML(s.notes, s.flag)}
       <label class="ctl" style="margin-top:10px"><span class="ctl-h"><span>Баррелей в тонне</span><output id="cvF"></output></span><input type="range" id="cvFr" min="6.8" max="7.8" step="0.05" value="7.3"></label>
       <div class="out" style="margin-top:12px"><small>годовая добыча</small><b id="cvO">—</b><small>млн т/год · целевое плато ~4</small></div>
       <p style="font-size:11.5px;color:var(--muted);margin:10px 0 0">Коэффициент зависит от плотности нефти; 7,3 — типовой ориентир, не паспорт нефти проекта.</p></div>
-    <div><div class="wtop"><div><div class="eyebrow">Учебный симулятор</div><b style="font:600 15px var(--display);color:var(--navy)">Профиль добычи «что если» (Арпс)</b></div></div>
+    <div><div class="wtop"><div><div class="eyebrow">Симулятор «что если»</div><b style="font:600 15px var(--display);color:var(--navy)">Профиль добычи «что если» (Арпс)</b></div></div>
       <div class="outs"><div class="out"><small>пик</small><b id="soPk">—</b><small id="soPkY">—</small></div><div class="out"><small>за 25 лет</small><b id="soCum">—</b><small>млн т</small></div><div class="out" id="soPlB"><small>лет ≥ 4 млн т/г</small><b id="soPl">—</b><small>плато к цели</small></div></div>
       <div class="chart" id="simC"><div class="tip"></div></div></div>
   </div>
@@ -767,7 +722,7 @@ W.canal = s => `${body(s)}
       <line id="cnK" x1="230" x2="390" stroke="#e0284a" stroke-dasharray="3 3"/>
     </svg></div>
     <div class="outs"><div class="out"><small>доступная глубина</small><b id="cnA">—</b><small>м</small></div><div class="out"><small>нужно</small><b id="cnN">—</b><small>осадка + запас, м</small></div><div class="out"><small>доп. выемка</small><b id="cnX">—</b><small>млн м³ к 17,4</small></div></div></div>
-  </div>${notesHTML(s.notes.concat(['Разрез учебный: L×B×Δh без откосов и заносимости — порядок величины, не смета. Стоимость оптимизации нельзя считать пропорцией без bathymetry и sediment study (СЛ 046).']), true)}`;
+  </div>${notesHTML(s.notes.concat(['Разрез укрупнённый: L×B×Δh без откосов и заносимости — порядок величины, не смета. Стоимость оптимизации нельзя считать пропорцией без bathymetry и sediment study (СЛ 046).']), true)}`;
 MOUNT.canal = el => {
   const k = 30, base = 40;
   const draw = () => {
@@ -807,6 +762,145 @@ function dredgeSVG() {
   <text x="586" y="238" text-anchor="end" style="font:500 10px 'IBM Plex Mono',monospace;fill:#0a64a4">проектное дно канала</text>
   </svg></div><p style="margin:8px 0 0;font-size:11.5px;color:var(--muted)">Анимированная схема, не технология работ. </p></div>`;
 }
+
+/* ---- Ключевые понятия: два трека — инвестрешение и сделка ---- */
+const TERMS = {
+  eng: [
+    { k: 'FEED', f: 'Front-End Engineering Design', t: 'Базовое проектирование: конфигурация объектов, технические решения и смета.', st: 'done', sv: '≈99,9%; ДС и АВР на согласовании', n: 63 },
+    { k: 'ПДПР', f: 'проектный документ на разработку', t: 'Документ недропользования: профиль добычи, скважины, система разработки.', st: 'done', sv: '28.11.2025', n: 67 },
+    { k: 'КТЭО', f: 'технико-экономическое обоснование', t: 'Экономика проекта для корпоративных органов КМГ.', st: 'done', sv: '23.12.2025; при CAPEX ~$9 млрд нужна оптимизация', n: 68 },
+    { k: 'JTS', f: 'Joint Technical Study', t: 'Совместное с CNOOC исследование: подтвердить FEED и найти оптимизацию CAPEX.', st: 'now', sv: 'бюджет до $20 млн', n: 123 },
+    { k: 'Class 3', f: 'смета класса 3 (AACE)', t: 'Смета точности, достаточной для инвестрешения; пересчёт после JTS.', st: 'plan', sv: 'ожидается после JTS', n: 69 },
+    { k: 'FID', f: 'Final Investment Decision', t: 'Окончательное инвестрешение: одобрение конкретной бизнес-модели, бюджета и обязательств.', st: 'plan', sv: 'цель III кв. 2027', n: 128 },
+    { k: 'EPC', f: 'Engineering · Procurement · Construction', t: 'Контракты «проектирование — поставка — строительство», 7 пакетов.', st: 'plan', sv: 'после FID', n: 74 },
+    { k: 'CFO', f: 'Commercial First Oil', t: 'Первая коммерческая нефть.', st: 'plan', sv: 'ориентир IV кв. 2031', n: 140 },
+  ],
+  deal: [
+    { k: 'OFAC', f: 'Office of Foreign Assets Control (США)', t: 'Лицензия OFAC на сделку выхода ЛУКОЙЛа: без неё ККО заблокирован правилом 50%.', st: 'now', sv: 'на рассмотрении, нояб. 2026', n: 96 },
+    { k: 'SPA', f: 'Sale and Purchase Agreement', t: 'Договор купли-продажи 50% доли ЛУКОЙЛа в ККО и прав требования по займам.', st: 'now', sv: '~$260 млн; разногласия в работе', n: 107 },
+    { k: 'Closing', f: 'закрытие сделки', t: 'Оплата, перерегистрация доли, переход прав и снятие блокировки.', st: 'plan', sv: 'после лицензии OFAC', n: 110 },
+    { k: 'HoA', f: 'Heads of Agreement', t: 'Рамочное соглашение с CNOOC об основных условиях входа.', st: 'done', sv: 'подписан к 08.10.2026', n: 117 },
+    { k: 'JVA · СП', f: 'Joint Venture Agreement', t: 'Соглашение о новом совместном предприятии КМГ — CNOOC 50/50.', st: 'now', sv: 'модель на согласовании', n: 118 },
+  ],
+};
+W.terms = s => {
+  const node = (x, tr, i) => `<button type="button" class="tm-n ${x.st}" data-tr="${tr}" data-i="${i}" style="--i:${i}"><span class="tm-d"></span><b>${esc(x.k)}</b><small>${esc(x.sv)}</small></button>`;
+  return `<div class="terms"><div class="tm-tr"><span class="tm-lb">Путь к инвестрешению</span><div class="tm-row">${TERMS.eng.map((x, i) => node(x, 'eng', i)).join('<i class="tm-a"></i>')}</div></div>
+    <div class="tm-tr"><span class="tm-lb">Сделка и новый партнёр</span><div class="tm-row">${TERMS.deal.map((x, i) => node(x, 'deal', i)).join('<i class="tm-a"></i>')}</div></div>
+    <div class="tm-card glass" id="tmC"></div>
+    <div class="g-leg"><span><i class="done"></i>сделано</span><span><i class="risk" style="background:var(--brand-2)"></i>в работе</span><span><i class="plan"></i>впереди</span></div></div>`;
+};
+MOUNT.terms = el => {
+  const c = $('#tmC', el);
+  const show = (tr, i) => { const x = TERMS[tr][i]; $$('.tm-n', el).forEach(b => b.classList.toggle('on', b.dataset.tr === tr && +b.dataset.i === i));
+    c.innerHTML = `<div class="tm-ch"><b>${esc(x.k)}</b><span>${esc(x.f)}</span><em class="${x.st}">${{ done: 'сделано', now: 'в работе', plan: 'впереди' }[x.st]} · ${esc(x.sv)}</em></div><p>${esc(x.t)}</p><button type="button" class="b-more" data-more="${x.n}">Подробнее · СЛ ${pad3(x.n)}</button>`; };
+  $$('.tm-n', el).forEach(b => b.addEventListener('click', () => show(b.dataset.tr, +b.dataset.i)));
+  show('eng', 5);
+};
+
+/* ---- Землеотвод и береговые изыскания: один виджет ---- */
+const LAND = [['Изыскания площадки и трасс', 'done', 54], ['Выбор и кадастр участков', 'done', 56], ['Согласования с акиматом и земельными органами', 'risk', 55], ['Правоустанавливающий акт', 'plan', 56], ['Разрешение на строительство', 'plan', 56]];
+const LANDO = ['площадка CPF', 'подъездные дороги', 'энергообеспечение', 'кабели и связь', 'нефтепровод / газопровод', 'временные стройплощадки'];
+W.land = s => `<div class="land"><div class="ld-steps">${LAND.map(([t, st, n], i) => `<button type="button" class="ld-s ${st}" data-more="${n}" style="--i:${i}"><span class="ld-k">${i + 1}</span><b>${esc(t)}</b><small>${{ done: 'выполнено', risk: 'отставание', plan: 'впереди' }[st]}</small></button>`).join('')}</div>
+  <div class="ld-grid"><div class="ld-box"><span class="lbl">Что оформить до EPC</span><div class="ld-ob">${LANDO.map(o => `<span>${esc(o)}</span>`).join('')}</div></div>
+    <div class="ld-box warn"><span class="lbl">Статус · ноябрь 2026</span><p>Устное поручение ускорить землеотвод не исполнено в ожидаемые сроки — КМГ направил письменное требование. Без земли нельзя выпускать EPC и выходить на FID.</p></div></div></div>`;
+
+/* ---- Обустройство в разрезе: натуральная схема ---- */
+const XS = [
+  { x: 200, y: 452, t: 'Пласт и скважины', d: 'Наклонно-направленные скважины с платформ вскрывают продуктивные горизонты; программа бурения — один из крупнейших пакетов CAPEX.', n: 30 },
+  { x: 258, y: 120, t: 'Ледостойкие платформы', d: 'Две платформы на ледостойком основании; минимальный постоянный персонал — концепция FEED-2025.', n: 29 },
+  { x: 560, y: 226, t: 'Морские трубопроводы', d: 'Продукция идёт по подводным трубопроводам ~64 км до берега; параллельно — кабели, связь и система безопасности.', n: 32 },
+  { x: 1000, y: 62, t: 'Береговой комплекс CPF', d: 'Подготовка нефти, газа и воды, резервуары, энергоснабжение, факел; модульная сборка или stick-build — ключевая дискуссия 2026.', n: 34 },
+  { x: 1170, y: 140, t: 'Экспорт нефти', d: 'Товарная нефть уходит в систему магистральных трубопроводов.', n: 36 },
+  { x: 1100, y: 214, t: 'Газ', d: 'Возможная поставка до 330 млн м³/год Каражанбасмунаю — проработка, а не контракт.', n: 37 },
+];
+W.xsec = s => `<div class="xsec" id="xsec"><svg viewBox="0 0 1200 520" aria-label="Схема обустройства в разрезе">
+  <defs>
+    <linearGradient id="xsSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9f3fb"/><stop offset="1" stop-color="#fbfdff"/></linearGradient>
+    <linearGradient id="xsSea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6fb9d6"/><stop offset="1" stop-color="#2d7fae"/></linearGradient>
+    <linearGradient id="xsL1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cdb68a"/><stop offset="1" stop-color="#b39669"/></linearGradient>
+    <linearGradient id="xsRes" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5a3d1c"/><stop offset=".5" stop-color="#7a5326"/><stop offset="1" stop-color="#5a3d1c"/></linearGradient>
+    <pattern id="xsDots" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="2" cy="3" r="1" fill="#000" opacity=".12"/><circle cx="7" cy="8" r=".8" fill="#fff" opacity=".12"/></pattern>
+    <pattern id="xsOil" width="9" height="9" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1.4" fill="#f2b705" opacity=".55"/></pattern>
+    <linearGradient id="xsMetal" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#9aa6b2"/><stop offset=".5" stop-color="#e4e9ee"/><stop offset="1" stop-color="#8a96a3"/></linearGradient>
+    <linearGradient id="xsTank" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#cfd7df"/><stop offset=".45" stop-color="#ffffff"/><stop offset="1" stop-color="#b9c4cf"/></linearGradient>
+    <radialGradient id="xsFire"><stop offset="0" stop-color="#fff3b0"/><stop offset=".5" stop-color="#ff9a3d"/><stop offset="1" stop-color="#ff5a1f" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="1200" height="520" fill="url(#xsSky)"/>
+  <path d="M0 196 H800 C840 196 870 150 905 141 C940 136 980 140 1200 138 V520 H0 Z" fill="url(#xsL1)"/><path d="M800 196 C840 196 870 150 905 141 C940 136 980 140 1200 138" fill="none" stroke="#a88a5c" stroke-width="2"/>
+  <path d="M0 300 C200 292 420 306 640 298 S980 300 1200 292 V520 H0 Z" fill="#a98a5e"/><path d="M0 300 C200 292 420 306 640 298 S980 300 1200 292" stroke="#8d7049" fill="none"/>
+  <path d="M0 360 C240 352 470 368 700 356 S1000 362 1200 352 V520 H0 Z" fill="#94754d"/>
+  <path d="M0 430 C150 410 300 404 470 418 C640 432 780 438 1200 430 V476 C800 484 600 482 450 470 C300 458 150 466 0 480 Z" fill="url(#xsRes)"/>
+  <path d="M0 430 C150 410 300 404 470 418 C640 432 780 438 1200 430 V476 C800 484 600 482 450 470 C300 458 150 466 0 480 Z" fill="url(#xsOil)"/>
+  <rect width="1200" height="520" fill="url(#xsDots)" opacity=".7"/>
+  <text x="560" y="458" class="xs-t lt">продуктивный пласт · нефть и газ</text><text x="980" y="336" class="xs-t lt" text-anchor="middle">осадочные породы</text>
+  <path d="M0 150 H882 C860 160 830 190 800 196 H0 Z" fill="url(#xsSea)" opacity=".92"/>
+  <clipPath id="xsSeaC"><rect x="0" y="140" width="870" height="20"/></clipPath><path class="xs-wave" clip-path="url(#xsSeaC)" d="M0 150 q20 -5 40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="2"/>
+  ${[[60, 8], [130, 5], [420, 7], [610, 6], [720, 4]].map(([x, w]) => `<path d="M${x} 151 l${w * 3} -4 l${w * 4} 1 l${w * 2} 4 z" fill="#fff" opacity=".95"/>`).join('')}
+  <text x="40" y="186" class="xs-t lt">Северный Каспий · 6–8 м · лёд зимой</text>
+  <g class="xs-wells" fill="none" stroke="#0a2547" stroke-width="2" stroke-dasharray="5 4">
+    <path d="M250 196 C250 300 220 380 150 438"/><path d="M256 196 C258 320 262 380 270 440"/><path d="M262 196 C270 300 330 380 400 432"/><path d="M106 196 C100 300 90 380 60 446" opacity=".5"/></g>
+  ${[[150, 438], [270, 440], [400, 432], [60, 446]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="5" fill="#f2b705" stroke="#5a3d1c"/>`).join('')}
+  <g opacity=".55" transform="translate(70 0) scale(.62) translate(0 120)"><path d="M40 196 L54 120 H112 L126 196 Z" fill="#b7c0c8"/><rect x="34" y="96" width="98" height="26" fill="#8995a3"/><rect x="44" y="70" width="40" height="26" fill="#f4f6f8"/><rect x="88" y="78" width="36" height="18" fill="#0a64a4"/></g>
+  <text x="104" y="104" text-anchor="middle" class="xs-t">Хазар</text>
+  <g><path d="M210 196 L226 112 H290 L306 196 Z" fill="#b7c0c8"/><path d="M226 112 L218 150 H298 L290 112 Z" fill="#f2b705"/><rect x="198" y="88" width="120" height="26" rx="2" fill="#7f8b98"/>
+    <rect x="206" y="52" width="46" height="36" fill="#f4f6f8" stroke="#cfd7df"/><rect x="256" y="60" width="40" height="28" fill="#0a64a4"/><rect x="298" y="68" width="18" height="20" fill="#dbe3ea"/>
+    <rect x="268" y="18" width="5" height="42" fill="#d6362f"/><path d="M270 20 L238 52" stroke="#f2b705" stroke-width="4"/><ellipse cx="216" cy="50" rx="18" ry="3.5" fill="#2f9e6e"/></g>
+  <text x="258" y="14" text-anchor="middle" class="xs-t">Каламкас-море</text>
+  <path id="xsPipe" d="M280 196 C320 198 360 200 420 201 L790 201 C835 200 865 160 900 147 C930 140 960 142 990 142" fill="none" stroke="#0a2547" stroke-width="5" stroke-linecap="round"/>
+  <path d="M280 196 C320 198 360 200 420 201 L790 201 C835 200 865 160 900 147 C930 140 960 142 990 142" fill="none" stroke="#5aa9ff" stroke-width="1.6" stroke-dasharray="2 10" class="xs-flow"/>
+  <g transform="translate(880 -58) scale(.93)">
+    <rect x="40" y="196" width="280" height="6" fill="#c9cfd6"/>
+    ${[0, 1, 2].map(i => `<g transform="translate(${54 + i * 44} 150)"><rect width="36" height="46" rx="2" fill="url(#xsTank)" stroke="#b9c4cf"/><ellipse cx="18" cy="0" rx="18" ry="4" fill="#eef2f6" stroke="#b9c4cf"/></g>`).join('')}
+    <rect x="190" y="132" width="54" height="64" fill="url(#xsMetal)" stroke="#8a96a3"/><rect x="198" y="112" width="10" height="20" fill="#8a96a3"/><rect x="222" y="104" width="10" height="28" fill="#8a96a3"/>
+    <rect x="248" y="156" width="40" height="40" fill="#0a64a4"/><rect x="252" y="160" width="32" height="6" fill="#19a2df"/><rect x="292" y="170" width="24" height="26" fill="#dbe3ea"/>
+    <path d="M60 140 H300" stroke="#7f8c99" stroke-width="3"/><rect x="306" y="60" width="4" height="136" fill="#9aa6b2"/>
+    <circle cx="308" cy="56" r="11" fill="url(#xsFire)" class="xs-fire"/>
+  </g>
+  <text x="1040" y="30" text-anchor="middle" class="xs-t">CPF · береговой комплекс</text>
+  <path d="M1150 142 V172 H1186" fill="none" stroke="#0a2547" stroke-width="4"/><path d="M1182 166 l12 6 l-12 6" fill="#0a2547"/><text x="1194" y="190" text-anchor="end" class="xs-t sm">нефть → экспорт</text>
+  <path d="M1120 142 V214 H1186" fill="none" stroke="#0f957a" stroke-width="4" stroke-dasharray="8 4"/><path d="M1182 208 l12 6 l-12 6" fill="#0f957a"/><text x="1194" y="234" text-anchor="end" class="xs-t sm">газ → потребитель</text>
+  ${XS.map((p, i) => `<g class="xs-pin" data-i="${i}" transform="translate(${p.x} ${p.y})"><circle r="13"/><text y="4.5" text-anchor="middle">${i + 1}</text></g>`).join('')}
+  <circle r="4" fill="#ffc93c"><animateMotion dur="7s" repeatCount="indefinite"><mpath href="#xsPipe"/></animateMotion></circle>
+  <circle r="4" fill="#ffc93c"><animateMotion dur="7s" begin="2.3s" repeatCount="indefinite"><mpath href="#xsPipe"/></animateMotion></circle>
+  <circle r="4" fill="#ffc93c"><animateMotion dur="7s" begin="4.6s" repeatCount="indefinite"><mpath href="#xsPipe"/></animateMotion></circle>
+  <text x="1190" y="510" text-anchor="end" class="xs-t sm">схема в разрезе · не в масштабе</text>
+  </svg><div class="xs-card glass prism" id="xsC"></div></div>`;
+MOUNT.xsec = el => {
+  const c = $('#xsC', el);
+  const show = i => { const p = XS[i]; $$('.xs-pin', el).forEach(g => g.classList.toggle('on', +g.dataset.i === i));
+    c.innerHTML = `<span class="lbl">${i + 1} из ${XS.length}</span><h4>${esc(p.t)}</h4><p>${esc(p.d)}</p><div class="xs-cb"><button type="button" class="b-more" data-more="${p.n}">Подробнее · СЛ ${pad3(p.n)}</button>${i === 3 ? `<button type="button" class="b-more" data-open3d>3D-модель CPF</button>` : ''}</div>`; };
+  $$('.xs-pin', el).forEach(g => g.addEventListener('click', () => show(+g.dataset.i)));
+  show(1);
+};
+
+/* ---- Верфи и компании ---- */
+const YARDS = [{ k: 'ERSAI', d: 'верфь, Мангистауская обл.' }, { k: 'COMC', d: 'верфь / морское строительство' }, { k: 'KCOI', d: 'верфь / морское строительство' }];
+const YCRIT = ['Грузоподъёмность и lifting plan', 'Производственные мощности и загрузка', 'Причал, док и осадка', 'Складирование и логистика', 'Кадры и offshore QC'];
+W.yards = s => { const c76 = (S(76) || {}).cols || [];
+  return `<div class="yards"><div class="yd-cards">${YARDS.map((y, i) => `<div class="yd glass" style="--i:${i}"><div class="yd-h"><span class="yd-lg">${y.k.slice(0, 2)}</span><div><b>${y.k}</b><small>${esc(y.d)}</small></div></div>
+      <div class="yd-st"><span class="chip">меморандум · переговоры 2025</span></div>
+      <ul>${YCRIT.map(c => `<li><span>${esc(c)}</span><i>проверить</i></li>`).join('')}</ul></div>`).join('')}</div>
+    <div class="yd-rule"><b>Меморандум ≠ EPC-контракт</b><span>Предложения сравниваются по полному TIC: CAPEX платформ, сроки, транспортировка, местное содержание — не только по цене изготовления.</span></div>
+    ${c76.length ? `<div class="cmp yd-cmp">${c76.map((c, i) => `<div class="col ${i ? 'cr' : 'gd'}"><h4>${esc(c.h)}</h4><ul>${c.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`).join('')}</div>` : ''}</div>`; };
+
+/* ---- Финансовая модель, УМК и банки ---- */
+W.fin = s => `<div class="fin"><div class="fm-flow">
+    <div class="fm-col"><span class="lbl">Входные данные</span>${['Профиль добычи нефти и газа', 'Price deck и курс', 'CAPEX / OPEX по годам', 'Налоги и условия УМК', 'Финансирование'].map((x, i) => `<span class="fm-in" style="--i:${i}">${esc(x)}</span>`).join('')}</div>
+    <div class="fm-core"><div class="fm-model"><b>Финансовая модель</b><small>сценарии stress · base · upside</small></div></div>
+    <div class="fm-col"><span class="lbl">Результат</span>${[['NPV', 'чистая приведённая стоимость'], ['IRR', 'внутренняя норма доходности'], ['Payback', 'срок окупаемости']].map(([a, b], i) => `<span class="fm-out" style="--i:${i}"><b>${a}</b>${b}</span>`).join('')}<span class="fm-fid">→ FID: одобрение конкретной бизнес-модели и обязательств</span></div></div>
+  <div class="fm-two">
+    <button type="button" class="fm-box" data-more="90"><span class="lbl">Улучшенный модельный контракт (УМК)</span>
+      <div class="fm-chain">${['Норма контракта', 'Льгота / обязательство', 'Применимость', 'Подтверждение'].map(x => `<span>${x}</span>`).join('<i>→</i>')}</div>
+      <p>Контракт 27.02.2023 — один из первых по механизму УМК. Льготы не считаются действующими без текста контракта и актуального Налогового кодекса.</p></button>
+    <button type="button" class="fm-box" data-more="92"><span class="lbl">Банки и платежи ККО</span>
+      <div class="fm-banks"><span class="bad">Halyk Bank<small>обслуживание прекращено</small></span><span class="bad">Freedom Bank<small>обслуживание прекращено</small></span><span class="mid">Заман-Банк<small>открытие счёта обсуждается</small></span></div>
+      <div class="fm-req">${['KYC / AML', 'санкционное заключение', 'полномочия подписантов'].map(x => `<span>${x}</span>`).join('')}</div></button>
+  </div></div>`;
+
+/* ---- Кто решает: лестница органов ---- */
+W.ladder = s => `<div class="ladder">${s.rows.map((r, i) => `<div class="ld-r" style="--i:${i};--w:${(52 + i * 48 / Math.max(1, s.rows.length - 1)).toFixed(1)}%"><div class="ld-bar"><b>${esc(r[0])}</b><span>${esc(r[1])}</span></div><em>${esc(r[2])}</em></div>`).join('')}
+  <div class="ld-ax"><span>операционные решения</span><span>стратегические и внешние решения →</span></div></div>`;
 
 /* ---- Гант ранних работ: кто, что, когда, как ---- */
 const GY0 = 2023, GY1 = 2032, NOWY = 2026 + 320 / 365;
@@ -883,22 +977,23 @@ MOUNT.lc = el => armRings(el);
 /* ---- CAPEX ---- */
 W.capex = s => `<div class="chart" id="cxC"><div class="tip"></div></div>${body(s)}${notesHTML(s.notes, true)}`;
 MOUNT.capex = (el, s) => {
-  const Wd = 720, H = 280, l = 44, r = 10, t = 16, b = 40, top = 10;
-  const Y = v => t + (1 - v / top) * (H - t - b), bw = 96;
-  const cols = [{ x: 150, lo: 6.4, hi: 6.6, l: '2023 · Pre-FEED', c: '#7689a3' }, { x: 340, lo: 0, hi: 8.5, l: 'Дек 2025 · FEED', c: '#0a64a4' }, { x: 530, lo: 0, hi: 8.5, l: '2026 · JTS', c: '#19a2df', ghost: 1 }, { x: 660, lo: 0, hi: 8.5, l: 'После JTS · Class 3', c: '#e0284a', ghost: 1 }];
+  const Wd = 760, H = 300, l = 44, r = 10, t = 22, b = 42, top = 10, bw = 100;
+  const Y = v => t + (1 - v / top) * (H - t - b);
+  const cols = [{ x: 140, v: 6.6, lo: 6.4, txt: '$6,4–6,6', l: '2023 · Pre-FEED', c: '#9aa9bd', it: 0 }, { x: 315, v: 8.5, txt: '~$8,5', l: 'дек. 2025 · FEED', c: '#19a2df', it: 1 },
+    { x: 490, v: 9, txt: '~$9', l: '2026 · текущая оценка', c: '#0a2547', it: 2, now: 1 }, { x: 665, v: 9, txt: '?', l: 'после JTS · Class 3', c: '#e0284a', it: 4, ghost: 1 }];
   let g = ''; for (let v = 0; v <= top; v += 2) g += `<line class="gl" x1="${l}" x2="${Wd - r}" y1="${Y(v)}" y2="${Y(v)}"/><text class="ax" x="${l - 8}" y="${Y(v) + 3.5}" text-anchor="end">${v}</text>`;
   const bars = cols.map((c, i) => c.ghost
-    ? `<g class="cxb" data-i="${i}"><rect x="${c.x - (i === 3 ? 40 : bw / 2)}" y="${Y(8.5)}" width="${i === 3 ? 80 : bw}" height="${Y(0) - Y(8.5)}" rx="10" fill="none" stroke="${c.c}" stroke-width="1.6" stroke-dasharray="6 5"/><text x="${c.x}" y="${Y(5)}" text-anchor="middle" style="font:600 26px Unbounded,Onest,sans-serif;fill:${c.c}">?</text><text x="${c.x}" y="${H - 14}" text-anchor="middle" class="ax">${c.l}</text></g>`
-    : `<g class="cxb" data-i="${i}"><rect x="${c.x - bw / 2}" y="${Y(c.hi)}" width="${bw}" height="${Y(0) - Y(c.hi)}" rx="10" fill="${c.c}" opacity="${i ? 1 : .6}" style="transform-box:fill-box;transform-origin:bottom;animation:growY 1s var(--ease) ${i * 200}ms backwards"/>
-       ${i === 0 ? `<rect x="${c.x - bw / 2}" y="${Y(6.6)}" width="${bw}" height="${Y(6.4) - Y(6.6)}" fill="#0a2547"/>` : ''}
-       <text x="${c.x}" y="${Y(c.hi) - 10}" text-anchor="middle" style="font:600 16px Unbounded,Onest,sans-serif;fill:#0a2547">${i ? '~$8,5' : '$6,4–6,6'} млрд</text><text x="${c.x}" y="${H - 14}" text-anchor="middle" class="ax">${c.l}</text></g>`).join('');
+    ? `<g class="cxb" data-i="${i}"><rect x="${c.x - bw / 2}" y="${Y(c.v)}" width="${bw}" height="${Y(0) - Y(c.v)}" rx="12" fill="rgba(224,40,74,.05)" stroke="${c.c}" stroke-width="1.6" stroke-dasharray="6 5"/><text x="${c.x}" y="${Y(c.v / 2) + 10}" text-anchor="middle" style="font:800 34px Montserrat,Onest,sans-serif;fill:${c.c}">?</text><text x="${c.x}" y="${H - 16}" text-anchor="middle" class="ax">${c.l}</text></g>`
+    : `<g class="cxb" data-i="${i}"><rect x="${c.x - bw / 2}" y="${Y(c.v)}" width="${bw}" height="${Y(0) - Y(c.v)}" rx="12" fill="${c.c}" style="transform-box:fill-box;transform-origin:bottom;animation:growY 1.1s var(--ease) ${i * .15}s both"/>
+       ${c.now ? `<rect x="${c.x - bw / 2 - 5}" y="${Y(c.v) - 5}" width="${bw + 10}" height="${Y(0) - Y(c.v) + 5}" rx="15" fill="none" stroke="#19a2df" stroke-width="2" opacity=".6"><animate attributeName="opacity" values=".7;.15;.7" dur="2.4s" repeatCount="indefinite"/></rect>` : ''}
+       <text x="${c.x}" y="${Y(c.v) - 12}" text-anchor="middle" style="font:800 18px Montserrat,Onest,sans-serif;fill:#0a2547">${c.txt} млрд</text><text x="${c.x}" y="${H - 16}" text-anchor="middle" class="ax"${c.now ? ' style="fill:#0a2547;font-weight:700"' : ''}>${c.l}</text></g>`).join('');
   $('#cxC', el).insertAdjacentHTML('beforeend', `<svg viewBox="0 0 ${Wd} ${H}"><style>@keyframes growY{from{transform:scaleY(0)}}</style>${g}${bars}
-    <path d="M200 ${Y(6.6)} C250 ${Y(6.6)} 260 ${Y(8.5)} 290 ${Y(8.5)}" fill="none" stroke="#e0284a" stroke-width="1.8" stroke-dasharray="4 4" marker-end="url(#ar)"/>
     <defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#e0284a"/></marker></defs>
-    <rect x="198" y="${Y(7.9) - 14}" width="92" height="22" rx="6" fill="#fff"/><text x="244" y="${Y(7.9) + 1}" text-anchor="middle" style="font:500 11px 'IBM Plex Mono',monospace;fill:#e0284a">+≈$2 млрд</text>
-    <text x="${l}" y="10" class="ax">$ млрд</text></svg>`);
+    <path d="M140 ${Y(6.6) - 34} C220 ${Y(9.6) - 30} 420 ${Y(9.6) - 30} 476 ${Y(9) - 34}" fill="none" stroke="#e0284a" stroke-width="1.8" stroke-dasharray="4 4" marker-end="url(#ar)"/>
+    <rect x="262" y="${Y(9.6) - 50}" width="106" height="22" rx="7" fill="#fff" stroke="rgba(224,40,74,.35)"/><text x="315" y="${Y(9.6) - 35}" text-anchor="middle" style="font:600 11.5px 'IBM Plex Mono',monospace;fill:#e0284a">+≈$2,5 млрд</text>
+    <text x="${l}" y="12" class="ax">$ млрд</text></svg>`);
   const tip = $('.tip', el);
-  $$('.cxb', el).forEach(g => { g.style.cursor = 'pointer'; g.addEventListener('pointerenter', e => { const i = +g.dataset.i, it = s.items[i]; tip.innerHTML = `<div class="t-h">${esc(it[0])}</div>${esc(it[1])}`; tip.classList.add('on'); const br = $('#cxC', el).getBoundingClientRect(), gr = g.getBoundingClientRect(); tip.style.transform = `translate(${clamp(gr.left - br.left, 0, br.width - 260 * Z) / Z}px,${(gr.top - br.top - 10) / Z}px)`; }); g.addEventListener('pointerleave', () => tip.classList.remove('on')); });
+  $$('.cxb', el).forEach(g => { g.style.cursor = 'pointer'; g.addEventListener('pointerenter', () => { const it = s.items[cols[+g.dataset.i].it]; if (!it) return; tip.innerHTML = `<div class="t-h">${esc(it[0])}</div>${esc(it[1])}`; tip.classList.add('on'); const br = $('#cxC', el).getBoundingClientRect(), gr = g.getBoundingClientRect(); tip.style.transform = `translate(${clamp(gr.left - br.left, 0, br.width - 260 * Z) / Z}px,${(gr.top - br.top - 10) / Z}px)`; }); g.addEventListener('pointerleave', () => tip.classList.remove('on')); });
 };
 
 /* ---- донат задолженности ---- */
@@ -921,7 +1016,7 @@ MOUNT.debt = el => {
 const R50 = { lk: 50, oth: 0, cn: 0 };
 const R50P = { 'Сейчас': { lk: 50, oth: 0, cn: 0 }, 'После выхода ЛУКОЙЛа': { lk: 0, oth: 0, cn: 0 }, 'Целевая КМГ/CNOOC': { lk: 0, oth: 0, cn: 50 }, 'Гипотеза 49%': { lk: 49, oth: 0, cn: 0 }, 'Совокупно 30+25': { lk: 30, oth: 25, cn: 0 } };
 W.rule50 = s => `<div class="sim">
-  <div class="ctls"><div class="eyebrow">Учебный тренажёр правила 50%</div>
+  <div class="ctls"><div class="eyebrow">Тренажёр правила 50%</div>
     <label class="ctl"><span class="ctl-h"><span>ЛУКОЙЛ (SDN)</span><output id="q1"></output></span><input type="range" id="r1" min="0" max="100" step="1"></label>
     <label class="ctl"><span class="ctl-h"><span>Иные блокированные лица</span><output id="q2"></output></span><input type="range" id="r2" min="0" max="50" step="1"></label>
     <label class="ctl"><span class="ctl-h"><span>CNOOC</span><output id="q3"></output></span><input type="range" id="r3" min="0" max="50" step="1"></label>
@@ -930,7 +1025,7 @@ W.rule50 = s => `<div class="sim">
     <div id="r50bar" style="display:flex;height:54px;border-radius:14px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--glass-b)"></div>
     <div style="position:relative;height:22px"><span style="position:absolute;left:50%;top:0;transform:translateX(-50%);font:500 10.5px 'IBM Plex Mono',monospace;color:var(--crim)">▲ порог 50%</span></div>
     <div class="verdict" id="r50v" style="margin-top:6px"></div>
-    ${ptsMini(s.items.slice(0, 3))}</div></div>
+    </div></div>
   ${notesHTML(['Тренажёр иллюстрирует арифметику агрегирования долей блокированных лиц. Это не юридическое заключение: контроль, вторичные санкции, timing и пост-сделочный статус оцениваются юристами (СЛ 097, п.4–5).'], true)}`;
 MOUNT.rule50 = el => {
   const draw = () => {
@@ -1163,5 +1258,133 @@ function zoomInit() {
   addEventListener('keydown', e => { if (!e.altKey || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
     if (e.key === '=' || e.key === '+') { e.preventDefault(); zoomStep(1); } else if (e.key === '-') { e.preventDefault(); zoomStep(-1); } else if (e.key === '0') { e.preventDefault(); $('#zmV').click(); } });
 }
-function startApp() { zoomInit(); bgFx(); initMore(); init3D(); shell(); route(); try { xpInit(); } catch (e) { console.error(e); } }
+
+/* =====================================================================
+   АББРЕВИАТУРЫ: наведение — расшифровка
+   ===================================================================== */
+const ABBR = {
+  'ККО': 'Kalamkas-Khazar Operating — ТОО-оператор проекта (КМГ 50% / ЛУКОЙЛ 50%)', 'КМГ': 'АО «НК «КазМунайГаз»', 'ДКНП': 'Департамент крупных нефтегазовых проектов КМГ',
+  'КМГИ': 'ТОО «КМГ Инжиниринг»', 'FES': 'Forward Energy Solutions — лидер консорциума FEED', 'КХ': 'проект Каламкас-море – Хазар',
+  'FEED': 'Front-End Engineering Design — базовое проектирование', 'Pre-FEED': 'предварительное базовое проектирование', 'DBD': 'Design Basis Document — исходные данные для проектирования',
+  'FID': 'Final Investment Decision — окончательное инвестиционное решение', 'CFO': 'Commercial First Oil — первая коммерческая нефть', 'NTP': 'Notice to Proceed — допуск подрядчика к работам',
+  'CAPEX': 'капитальные затраты', 'OPEX': 'операционные затраты', 'TIC': 'Total Installed Cost — полная стоимость с монтажом', 'BoE': 'Basis of Estimate — основа сметы', 'BoD': 'Basis of Design — основа проекта',
+  'Class 3': 'смета класса 3 по AACE — точность, достаточная для инвестрешения', 'ПДПР': 'проектный документ на разработку месторождения (документ недропользования)',
+  'КТЭО': 'технико-экономическое обоснование инвестпроекта', 'ПСД': 'проектно-сметная документация', 'ОВОС': 'оценка воздействия на окружающую среду',
+  'UXO': 'Unexploded Ordnance — неразорвавшиеся взрывоопасные предметы', 'OFAC': 'Office of Foreign Assets Control — санкционный регулятор Минфина США',
+  'SDN': 'Specially Designated Nationals — санкционный список OFAC', 'GL': 'General License — генеральная лицензия OFAC', 'LIG': 'Lukoil International GmbH',
+  'HoA': 'Heads of Agreement — рамочное соглашение об основных условиях', 'JTS': 'Joint Technical Study — совместное техническое исследование с CNOOC',
+  'ToR': 'Terms of Reference — техническое задание', 'JVA': 'Joint Venture Agreement — соглашение о совместном предприятии', 'SPA': 'Sale and Purchase Agreement — договор купли-продажи доли',
+  'СП': 'совместное предприятие', 'EPC': 'Engineering, Procurement, Construction — проектирование, поставка и строительство под ключ',
+  'CPF': 'Central Processing Facility — береговой комплекс подготовки нефти и газа', 'LC': 'Local Content — казахстанское (местное) содержание',
+  'CNOOC': 'China National Offshore Oil Corporation — предпочтительный новый партнёр', 'УМК': 'улучшенный модельный контракт недропользования',
+  'NPV': 'чистая приведённая стоимость', 'IRR': 'внутренняя норма доходности', 'PES': 'Project Execution Strategy — стратегия реализации проекта',
+  'КПД': 'ключевые показатели деятельности', 'МО РК': 'Министерство обороны Республики Казахстан', 'МСБ': 'малый и средний бизнес', 'ТОО': 'товарищество с ограниченной ответственностью',
+  'АВР': 'акт выполненных работ', 'ДС': 'дополнительное соглашение', 'ИК': 'инвестиционный комитет', 'СД': 'совет директоров', 'НС': 'наблюдательный совет',
+  'КСУП': 'комитет КМГ по управлению проектами', 'ГТЭС': 'газотурбинная электростанция', 'HSE': 'охрана труда, промышленная безопасность и экология',
+  'GBS': 'Gravity Base Structure — гравитационное основание платформы', 'LQ': 'Living Quarters — жилой модуль', 'T&I': 'транспортировка и монтаж',
+  'PFD': 'технологическая схема процесса', 'P&ID': 'схема трубопроводов и КИП', 'MTO': 'ведомость материалов и количеств', 'ESD': 'система аварийного отключения',
+  'F&G': 'система обнаружения пожара и газа', 'SCADA': 'система диспетчерского управления', 'DCS': 'распределённая система управления',
+  'DD': 'due diligence — комплексная проверка', 'NDA': 'соглашение о конфиденциальности', 'KYC': 'Know Your Customer — проверка клиента банком', 'AML': 'противодействие отмыванию денег',
+  'KPMG': 'независимый оценщик доли (Big Four)', 'АП': 'Администрация Президента РК', 'МИД': 'Министерство иностранных дел', 'АЗРК': 'Агентство по защите и развитию конкуренции',
+};
+const AB_RE = new RegExp('(?<![A-Za-zА-Яа-яЁё0-9-])(' + Object.keys(ABBR).sort((a, b) => b.length - a.length).map(k => k.replace(/[.*+?^${}()|[\]\\&]/g, '\\$&')).join('|') + ')(?![A-Za-zА-Яа-яЁё0-9])', 'g');
+function abbrify(root) {
+  if (!root) return;
+  const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => {
+    const p = n.parentElement; if (!p || !n.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+    if (p.closest('svg,script,style,abbr,input,textarea,.tip,.k-v,.hk b,.sl,.ab-tip,.lbl,.eyebrow,.tm-n b,.sr-d,.ai-src,.ai-sg')) return NodeFilter.FILTER_REJECT;
+    AB_RE.lastIndex = 0; return AB_RE.test(n.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT; } });
+  const list = []; while (tw.nextNode()) list.push(tw.currentNode);
+  list.forEach(n => { const f = document.createDocumentFragment(), t = n.nodeValue; let last = 0; AB_RE.lastIndex = 0; let m;
+    while ((m = AB_RE.exec(t))) { if (m.index > last) f.append(t.slice(last, m.index)); const a = document.createElement('abbr'); a.className = 'ab'; a.dataset.ab = m[1]; a.textContent = m[1]; f.append(a); last = m.index + m[1].length; }
+    if (last < t.length) f.append(t.slice(last)); n.replaceWith(f); });
+}
+function initAbbr() {
+  const tip = $('#abTip'); let cur = null;
+  const show = a => { cur = a; tip.innerHTML = `<b>${esc(a.dataset.ab)}</b>${esc(ABBR[a.dataset.ab] || '')}`; tip.classList.add('on');
+    const r = a.getBoundingClientRect(), tr = tip.getBoundingClientRect();
+    let x = r.left + r.width / 2 - tr.width / 2, y = r.top - tr.height - 8; if (y < 6) y = r.bottom + 8;
+    tip.style.transform = `translate(${clamp(x, 6, innerWidth - tr.width - 6)}px,${y}px)`; };
+  document.addEventListener('pointerover', e => { const a = e.target.closest && e.target.closest('abbr.ab'); if (a) show(a); else if (cur) { cur = null; tip.classList.remove('on'); } });
+  addEventListener('scroll', () => { if (cur) { cur = null; tip.classList.remove('on'); } }, { passive: true, capture: true });
+}
+
+/* =====================================================================
+   ПОМОЩНИК: локальный поиск и ответы по материалу (без внешних сервисов)
+   ===================================================================== */
+const stem = w => w.toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9]/g, '').replace(/(иями|ями|ами|ого|ему|ому|ыми|ими|ией|иях|ях|ах|ов|ев|ей|ий|ый|ой|ая|яя|ое|ее|ие|ые|ия|ья|ью|ую|юю|ом|ем|ам|ям|а|я|о|е|ы|и|у|ю|ь)$/, '');
+const toks = q => q.split(/[\s,.;:!?«»"()/]+/).map(stem).filter(w => w.length > 1);
+const STOP = new Set(['что', 'как', 'где', 'когд', 'кто', 'какой', 'как', 'по', 'на', 'в', 'и', 'с', 'о', 'об', 'для', 'это', 'про', 'у', 'мне', 'нам', 'сейчас', 'расскаж', 'покаж', 'скаж', 'такое', 'так', 'ли', 'есть', 'проект', 'проекта']);
+let AI_IDX = null;
+function aiIndex() {
+  if (AI_IDX) return AI_IDX;
+  AI_IDX = Object.values(DATA.slides).filter(s => s.type !== 'divider' && MOD_OF[s.n]).map(s => {
+    const txt = [s.t, ...(s.items || []).flat(), ...(s.rows || []).flat(), ...(s.cols || []).flatMap(c => [c.h, ...c.items]), ...(s.notes || [])].join(' ');
+    const tt = toks(s.t), all = toks(txt); const tf = {}; all.forEach(w => tf[w] = (tf[w] || 0) + 1);
+    return { s, txt, tt: new Set(tt), tf };
+  });
+  return AI_IDX;
+}
+const FAQ = [
+  { re: /capex|капекс|капзатрат|стоимост|сколько стоит|бюджет проект/, a: 'Текущая оценка CAPEX — **~$9 млрд**. Рост: ~$6,4–6,6 млрд (Pre-FEED 2023) → ~$8,5 млрд (FEED, дек. 2025) → ~$9 млрд сейчас. Утверждённого пересчёта после JTS (Class 3) пока нет.', n: [83, 84] },
+  { re: /\bfid\b|инвестрешен|инвестиционн.*решен/, a: 'Цель по FID — **III кв. 2027**, но это target, а не гарантия: нужны лицензия OFAC, новое СП с CNOOC, итоги JTS и смета Class 3.', n: [128, 132] },
+  { re: /перв.*нефт|\bcfo\b|добыч.*когда|когда.*добыч/, a: 'Первая коммерческая нефть — рабочий ориентир **IV кв. 2031** (поздний базовый сценарий; ранее говорили о 2028–2030).', n: [140, 21] },
+  { re: /ofac|санкц|50 ?%|блокир/, a: 'С 22.10.2025 ЛУКОЙЛ под санкциями OFAC; по **правилу 50%** заблокирован весь ККО. Запрос КМГ на разрешение выхода ЛУКОЙЛа — **на рассмотрении** (ноябрь 2026).', n: [96, 97, 99] },
+  { re: /cnooc|партн[её]р|китай|hoa|jva/, a: 'CNOOC выбран предпочтительным партнёром 28.07.2026, **HoA подписан**. Рабочая модель — новое СП КМГ–CNOOC 50/50, на согласовании. Пакет CNOOC ~$370 млн.', n: [114, 117, 118, 116] },
+  { re: /лукойл|выход|spa|цена дол/, a: 'Выход ЛУКОЙЛа: ориентир **~$260 млн** (доля ~$190 млн + займы ~$70 млн). Нужны лицензия OFAC, SPA и закрытие сделки.', n: [104, 103, 110] },
+  { re: /запас|ресурс|сколько нефт|газ.*сколько|млн т/, a: 'По ПДПР-2025: нефть **~86 млн т** (извлекаемые), газ **~24 млрд м³**. Добыча на плато ~4 млн т/год; длительность плато — **TBC**.', n: [6, 20, 21] },
+  { re: /\buxo\b|взрыв|боеприпас|зона ?200/, a: 'UXO: коридор в зоне №200 (31 × 1 км), очистка — компетенция МО РК. Оборудование — 63 позиции, **$29,2 млн**; налоговая развилка ~$10 млн.', n: [48, 49, 50] },
+  { re: /земл|землеотвод|участ.*cpf|акимат/, a: 'Землеотвод под CPF и инфраструктуру отстаёт: в ноябре 2026 КМГ направил **письменное требование ускорить**. Без земли нельзя выпускать EPC и выходить на FID.', n: [55, 56] },
+  { re: /канал|дноуглуб|седловин/, a: 'Канал через Уральскую седловину: **75 км**, 120 м × 4,8 м, ~17,4 млн м³ грунта, ~$257 млн. Главный риск — падение уровня Каспия.', n: [43, 44, 46] },
+  { re: /местн.*содерж|казсодерж|\blc\b|local content/, a: 'Целевое местное содержание: **21,07%** по товарам и **29,55%** по работам и услугам; за 2023–2025 — ~30 компаний Мангистау на 16,7 млрд ₸; через EPC планировалось ~1 820 человек.', n: [80, 136] },
+  { re: /долг|задолжен|обязательств.*ккo|feed.*долг/, a: 'Долг ККО по FEED — **~$17,5 млн** (КМГ Инжиниринг ~$11,8 млн, FES ~$5,7 млн, апрель 2026); есть прочие и потенциальные обязательства — на сверке.', n: [91] },
+  { re: /риск/, a: 'Топ-риски: санкции и лицензия OFAC, структура нового СП, рост CAPEX, график, земля и UXO. Подробно — в «Проектном офисе».', n: [141, 146] },
+  { re: /кпд|kpi|показател/, a: '3 КПД руководства КМГ на 2027: **новый партнёр**, **оптимизация CAPEX**, **FID**.', n: [143] },
+  { re: /верф|ersai|comc|kcoi/, a: 'Обсуждались верфи **ERSAI, COMC и KCOI** (меморандумы 2025). Меморандум ≠ EPC-контракт: сравнивать по полному TIC, срокам, транспортировке и местному содержанию.', n: [75, 76] },
+  { re: /jts/, a: '**JTS** — совместное с CNOOC техническое исследование: подтвердить FEED-базу и найти оптимизацию CAPEX; бюджет до $20 млн.', n: [123, 117] },
+];
+const AI_SUG = ['Сколько стоит проект?', 'Когда FID?', 'Что с OFAC?', 'Что такое HoA?', 'Открой 3D-модель', 'Сделай справку для руководства'];
+function aiAnswer(q) {
+  const ql = q.toLowerCase().replace(/ё/g, 'е').trim();
+  // команды
+  if (/(откр|покаж|запуст).*(3d|3д|модел|cpf)/.test(ql) || /^3d$|^3д$/.test(ql)) { setTimeout(open3D, 300); return { a: 'Открываю 3D-модель: береговой комплекс CPF и морская часть.' }; }
+  if (/(справк|выгруз|презентац|pptx|pdf|docx|word|ворд|документ для)/.test(ql)) { setTimeout(() => $('#exportBtn').click(), 300); return { a: 'Открыл окно выгрузки: отметьте разделы, выберите формат (PDF, PPTX или Word) и режим «кратко» или «полно».' }; }
+  if (/(крупн|увелич).*(шрифт|масштаб|экран)|масштаб.*(\+|больш)/.test(ql)) { zoomStep(1); return { a: `Масштаб — ${Math.round(Z * 100)}%.` }; }
+  if (/(мельч|уменьш).*(шрифт|масштаб|экран)/.test(ql)) { zoomStep(-1); return { a: `Масштаб — ${Math.round(Z * 100)}%.` }; }
+  const go = /(откр|перейд|покаж|раздел|страниц)/.test(ql) && DATA.modules.find(m => toks(m.s).some(w => w.length > 3 && toks(ql).includes(w)));
+  if (go) { setTimeout(() => location.hash = go.id, 250); return { a: `Перехожу в раздел «${go.s}».` }; }
+  // аббревиатура
+  const ab = /(что так|что значит|расшифр|что за)/.test(ql) && Object.keys(ABBR).find(k => new RegExp('(^|[^a-zа-я])' + k.toLowerCase().replace(/[.*+?^${}()|[\]\\&]/g, '\\$&') + '($|[^a-zа-я])').test(ql));
+  if (ab) { const f = FAQ.find(x => x.re.test(ab.toLowerCase())); const tm = [...TERMS.eng, ...TERMS.deal].find(t => t.k.toLowerCase().startsWith(ab.toLowerCase()));
+    return { a: `**${ab}** — ${ABBR[ab]}.${tm ? ' ' + tm.t + ' Статус: ' + tm.sv + '.' : ''}`, n: tm ? [tm.n] : f ? f.n.slice(0, 2) : [] }; }
+  const f = FAQ.find(x => x.re.test(ql)); if (f) return f;
+  // поиск по материалу
+  const qt = toks(ql).filter(w => !STOP.has(w)); if (!qt.length) return { a: 'Уточните вопрос — например, «когда FID?», «что с землёй под CPF?» или «открой экономику».' };
+  const res = aiIndex().map(x => { let sc = 0; qt.forEach(w => { const hit = Object.keys(x.tf).filter(k => k.startsWith(w) || (w.length > 4 && w.startsWith(k) && k.length > 3)); hit.forEach(k => sc += Math.min(3, x.tf[k])); if ([...x.tt].some(k => k.startsWith(w))) sc += 4; }); return { x, sc }; })
+    .filter(r => r.sc > 0).sort((a, b) => b.sc - a.sc).slice(0, 3);
+  if (!res.length) return { a: 'В материалах сайта прямого ответа не нашёл. Попробуйте другие слова или откройте поиск (Ctrl+K).' };
+  const best = res[0].x.s; const line = (best.items && best.items.length ? (Array.isArray(best.items[0]) ? best.items.map(i => i.join(' — ')) : best.items) : (best.rows || []).map(r => r.join(' — ')));
+  const score = l => { const tl = toks(l); return qt.filter(w => tl.some(k => k.startsWith(w))).length; }; const hit = line.slice().sort((a, b) => score(b) - score(a))[0] || '';
+  return { a: `Ближе всего — «${best.t}»: ${shorten(hit, 220)}`, n: res.map(r => r.x.s.n) };
+}
+function md(t) { return esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'); }
+function aiSay(who, html, src) {
+  const log = $('#aiLog'); const d = document.createElement('div'); d.className = 'ai-m ' + who;
+  d.innerHTML = `<div class="ai-b">${html}</div>${src && src.length ? `<div class="ai-src">${src.map(n => S(n) ? `<button type="button" data-more="${n}"><span>СЛ ${pad3(n)}</span><em>${esc(shorten(S(n).t, 44))}</em></button>` : '').join('')}</div>` : ''}`;
+  log.appendChild(d); abbrify(d); log.scrollTop = log.scrollHeight;
+}
+function initAI() {
+  document.body.classList.add('app-on');
+  const box = $('#ai'), open = () => { box.classList.add('on'); document.body.classList.add('ai-open'); setTimeout(() => $('#aiQ').focus(), 250); }, close = () => { box.classList.remove('on'); document.body.classList.remove('ai-open'); };
+  $('#aiFab').addEventListener('click', () => box.classList.contains('on') ? close() : open()); $('#aiBtn').addEventListener('click', open); $('#aiX').addEventListener('click', close);
+  $('#aiSg').innerHTML = AI_SUG.map(q => `<button type="button">${esc(q)}</button>`).join('');
+  const ask = q => { if (!q.trim()) return; aiSay('me', esc(q)); const t = document.createElement('div'); t.className = 'ai-m bot typing'; t.innerHTML = '<div class="ai-b"><i></i><i></i><i></i></div>'; $('#aiLog').appendChild(t); $('#aiLog').scrollTop = 1e6;
+    setTimeout(() => { t.remove(); const r = aiAnswer(q); aiSay('bot', md(r.a), r.n); }, 420); };
+  $$('#aiSg button').forEach(b => b.addEventListener('click', () => ask(b.textContent)));
+  $('#aiF').addEventListener('submit', e => { e.preventDefault(); const q = $('#aiQ').value; $('#aiQ').value = ''; ask(q); });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && box.classList.contains('on')) close(); });
+  aiSay('bot', `Здравствуйте${USER && USER.n ? ', ' + esc(USER.n.split(' ').slice(1, 3).join(' ') || USER.n) : ''}! Я подскажу цифры и статусы по проекту, объясню термины, открою нужный раздел, 3D-модель или выгрузку. Отвечаю только по материалам сайта.`);
+}
+
+function startApp() { zoomInit(); bgFx(); initMore(); init3D(); initAbbr(); shell(); route(); try { initAI(); } catch (e) { console.error(e); } try { xpInit(); } catch (e) { console.error(e); } }
 gate();
